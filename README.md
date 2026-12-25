@@ -1,5 +1,8 @@
 # UltimateWallpapers
 
+> [!NOTE]
+> **AI Disclosure:** The codebase, web interface, and documentation of this project were generated with AI assistance (directed, tested, and configured by the repository maintainer).
+
 Open-source Android Live Wallpaper for dynamic photo and video albums, with per-media framing, visual effects, and zero network permissions.
 
 UltimateWallpapers (v1.3.3) targets Android 14+ (`minSdk 34`) and keeps everything local on your device. It pairs a battery-conscious OpenGL ES 3.0 renderer with Material 3 theming, granular framing controls, and folder-based albums managed exclusively through Android's Storage Access Framework (SAF).
