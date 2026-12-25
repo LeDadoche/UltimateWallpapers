@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="next_wallpaper"
+        android:enabled="true"
+        android:icon="@drawable/ic_tile_next"
+        android:shortcutShortLabel="@string/shortcut_next_short"
+        android:shortcutLongLabel="@string/shortcut_next_long">
+        <intent
+            android:action="io.github.ultimatewallpapers.action.SHORTCUT_NEXT"
+            android:targetPackage="io.github.ultimatewallpapers"
+            android:targetClass="io.github.ultimatewallpapers.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="toggle_pause"
+        android:enabled="true"
+        android:icon="@drawable/ic_tile_pause"
+        android:shortcutShortLabel="@string/shortcut_pause_short"
+        android:shortcutLongLabel="@string/shortcut_pause_long">
+        <intent
+            android:action="io.github.ultimatewallpapers.action.SHORTCUT_TOGGLE_PAUSE"
+            android:targetPackage="io.github.ultimatewallpapers"
+            android:targetClass="io.github.ultimatewallpapers.MainActivity" />
+    </shortcut>
+</shortcuts>

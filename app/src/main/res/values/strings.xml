@@ -1,0 +1,379 @@
+<resources>
+    <!-- App, wallpaper, shortcuts, widget & Quick Settings tiles -->
+    <string name="app_name">UltimateWallpapers</string>
+    <string name="wallpaper_description" formatted="false">100% offline live wallpaper combining dynamic folders, still photos, and looping videos.</string>
+    <string name="tile_next_label">Next wallpaper</string>
+    <string name="tile_next_subtitle">Change</string>
+    <string name="tile_pause_label">Pause wallpaper</string>
+    <string name="tile_paused_label">Wallpaper paused</string>
+    <string name="tile_pause_subtitle_resume">Resume</string>
+    <string name="tile_pause_subtitle_active">Active</string>
+    <string name="shortcut_next_short">Next wallpaper</string>
+    <string name="shortcut_next_long">Switch to next wallpaper</string>
+    <string name="shortcut_pause_short">Pause / Resume</string>
+    <string name="shortcut_pause_long">Pause or resume wallpaper</string>
+    <string name="widget_speed_2x_label">Speed ×2 (Transparent)</string>
+    <string name="widget_speed_2x_desc">Invisible widget: tap to toggle video speed ×2 / ×1</string>
+
+    <!-- Common actions & labels -->
+    <string name="action_undo">Undo</string>
+    <string name="action_redo">Redo</string>
+    <string name="action_save">Save</string>
+    <string name="action_apply">Apply</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_customize">Customize</string>
+    <string name="action_queue">Queue</string>
+    <string name="action_set_live_wallpaper">Set as live wallpaper</string>
+    <string name="action_view_queue">View queue</string>
+    <string name="action_grant_access">Grant access</string>
+    <string name="action_import">Import</string>
+    <string name="action_view_albums">View albums</string>
+    <string name="action_ok">OK</string>
+    <string name="action_close">Close</string>
+    <string name="media_type_photo">Photo</string>
+    <string name="media_type_video">Video</string>
+    <string name="cd_previous">Previous</string>
+    <string name="cd_next">Next</string>
+    <string name="cd_decrease">Decrease</string>
+    <string name="cd_increase">Increase</string>
+    <string name="album_default_label">Album</string>
+    <string name="album_default_name">My Album</string>
+    <string name="album_new_default_name">New album</string>
+    <string name="album_imported_default_name">Imported album</string>
+
+    <!-- Navigation -->
+    <string name="nav_albums">Albums</string>
+    <string name="nav_customize">Customize</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Feedback & errors -->
+    <string name="snackbar_edit_protected_message">Edit mode: preview refresh paused</string>
+    <string name="snackbar_album_deleted">Album “%1$s” deleted</string>
+    <string name="snackbar_folder_deleted">Folder “%1$s” removed</string>
+    <string name="snackbar_file_deleted">File “%1$s” removed</string>
+    <string name="feedback_saved_for_media">Saved for this media</string>
+    <string name="feedback_applied_now">Applied to wallpaper now</string>
+    <string name="feedback_media_override_removed">Media customization removed</string>
+    <string name="feedback_applied_album">Applied to entire album</string>
+    <string name="feedback_applied_album_overwrite">Applied to entire album (custom settings overwritten)</string>
+    <string name="feedback_saved_global_default">Saved as global default</string>
+    <string name="sync_new_media_both">%1$d new media detected (%2$d photos, %3$d videos)</string>
+    <string name="sync_new_photos_one">%1$d new photo detected</string>
+    <string name="sync_new_photos_many">%1$d new photos detected</string>
+    <string name="sync_new_videos_one">%1$d new video detected</string>
+    <string name="sync_new_videos_many">%1$d new videos detected</string>
+    <string name="sync_removed_one">%1$d removed</string>
+    <string name="sync_removed_many">%1$d removed</string>
+    <string name="sync_summary_with_total">%1$s (total: %2$d)</string>
+    <string name="sync_up_to_date">Synced · no changes (%1$d media)</string>
+    <string name="error_save_picker_unavailable">System save picker unavailable.</string>
+    <string name="error_folder_picker_unavailable">System folder picker unavailable.</string>
+    <string name="error_file_picker_unavailable">System file picker unavailable.</string>
+    <string name="error_backup_write_open">Could not open the destination file for writing.</string>
+    <string name="error_backup_file_too_large">This backup file is too large.</string>
+    <string name="error_backup_read_open">Could not read the selected file.</string>
+
+    <!-- Album dialogs -->
+    <string name="dialog_create_album_title">Create album</string>
+    <string name="dialog_create_album_confirm">Create</string>
+    <string name="dialog_rename_album_title">Rename album</string>
+    <string name="dialog_rename_album_confirm">Rename</string>
+    <string name="dialog_album_name_label">Album name</string>
+    <string name="dialog_delete_album_title">Delete “%1$s”?</string>
+    <string name="dialog_delete_album_message">The album will be removed from the app (undo available for 5 s). Photos and videos on the device will never be deleted.</string>
+
+    <!-- Albums tab -->
+    <string name="albums_section_title">My albums</string>
+    <string name="albums_new_button">New album</string>
+    <string name="albums_chip_label">%1$s (%2$d)</string>
+    <string name="cd_active_album">Active album</string>
+    <string name="albums_stats_summary">%1$d photos · %2$d videos · %3$d sources</string>
+    <string name="cd_export_album">Export this album</string>
+    <string name="cd_rename_album">Rename album</string>
+    <string name="cd_delete_album">Delete album</string>
+    <string name="albums_activate_button">Set as active wallpaper album</string>
+    <string name="albums_active_badge">Active wallpaper album</string>
+    <string name="albums_add_folder">Folder</string>
+    <string name="albums_add_files">Files</string>
+    <string name="albums_refresh_button">Refresh folders now</string>
+    <string name="albums_pending_overrides">%1$d imported customization(s) pending · grant access to the folders below to reapply them automatically.</string>
+    <string name="albums_sources_header">Linked folders and files (%1$d)</string>
+    <string name="albums_sources_hint">Tap a folder to browse its media · Press and hold a file to preview</string>
+    <string name="albums_sources_empty">No sources added yet. Add one or more folders (or individual files) using the Android file picker.</string>
+
+    <!-- Wallpaper status card -->
+    <string name="status_not_applied">Live wallpaper not set</string>
+    <string name="status_paused">Live wallpaper paused</string>
+    <string name="status_active_2x">Live wallpaper active (×2)</string>
+    <string name="status_active">Live wallpaper active</string>
+    <string name="status_cycle_progress">%1$d/%2$d</string>
+    <string name="status_media_type_prefix">%1$s ·</string>
+
+    <!-- Source item card -->
+    <string name="source_access_required">Folder access required</string>
+    <string name="source_subfolders_included">subfolders included</string>
+    <string name="source_root_only">root only</string>
+    <string name="source_folder_subtitle">%1$d media · %2$s</string>
+    <string name="source_video_hold_hint">Video · press and hold to play</string>
+    <string name="source_photo_hold_hint">Photo · press and hold to preview</string>
+    <string name="cd_browse_folder">Browse this folder</string>
+    <string name="cd_remove_source">Remove from album</string>
+
+    <!-- Settings tab -->
+    <string name="settings_appearance_title">Appearance</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_amoled">AMOLED</string>
+    <string name="palette_cyan_night">Cyan &amp; Night</string>
+    <string name="palette_coral_peach">Coral &amp; Peach</string>
+    <string name="palette_emerald_mint">Emerald &amp; Mint</string>
+    <string name="palette_indigo_lavender">Indigo &amp; Lavender</string>
+    <string name="palette_amber_slate">Amber &amp; Slate</string>
+    <string name="settings_dynamic_colors_title">Dynamic colors (system)</string>
+    <string name="settings_dynamic_colors_desc">Match interface accents to Android system colors.</string>
+    <string name="settings_palette_title">Color palette</string>
+    <string name="settings_palette_disabled_hint">Turn off dynamic colors to choose a manual palette.</string>
+
+    <string name="settings_video_lockscreen_title">Videos &amp; lock screen</string>
+    <string name="settings_video_lockscreen_desc">Videos are always muted, loop during the timer, and resume where they left off.</string>
+    <string name="settings_long_video_finish">When the timer ends: finish current video / loop (default)</string>
+    <string name="settings_long_video_cut">When the timer ends: switch immediately</string>
+    <string name="settings_lockscreen_video_title">Video on lock screen</string>
+    <string name="settings_lockscreen_video_desc">Keep playing while the lock screen is on (timer remains paused)</string>
+
+    <string name="settings_gestures_title">Home screen gestures</string>
+    <string name="settings_gesture_single_tap_title">Single tap (video): pause / resume</string>
+    <string name="settings_gesture_single_tap_desc">Only on empty areas of the home screen (ignores app icons and recents)</string>
+    <string name="settings_gesture_edge_hold_title">Hold left/right edge (video): ×2 speed</string>
+    <string name="settings_gesture_edge_hold_desc">Hold near the screen edge, or add the transparent “Speed ×2” widget to the home screen</string>
+    <string name="settings_gesture_double_tap">Double tap: next wallpaper</string>
+    <string name="settings_gesture_triple_tap">Triple tap: previous wallpaper</string>
+
+    <string name="settings_backup_title">Backup &amp; restore</string>
+    <string name="settings_backup_desc">Export offline settings, albums, sources, and all individual customizations (zoom, framing, filters, video trims). A single album can also be exported from the Albums tab.</string>
+    <string name="settings_export_all">Export all (settings + albums)</string>
+    <string name="settings_import_backup">Import backup file (.json)</string>
+
+    <string name="settings_widgets_title">Widgets &amp; quick shortcuts</string>
+    <string name="settings_widgets_desc">• Transparent “Speed ×2” widget: single tap toggles ×2 / ×1 without opening the Android menu.\n• Quick Settings tiles: “Next wallpaper” and “Pause wallpaper”.\n• Press and hold the app icon for direct shortcuts.</string>
+    <string name="settings_open_wallpaper_picker">Open Android wallpaper picker</string>
+    <string name="settings_about_version">UltimateWallpapers · v%1$s</string>
+    <string name="settings_about_footer" formatted="false">GNU GPLv3 · 100% offline · No network permission · Selected folders only</string>
+
+    <!-- Rotation timer -->
+    <string name="timer_title">Rotation timer</string>
+    <string name="timer_saved_cd">Saved</string>
+    <string name="timer_desc">Runs while the screen is unlocked (including inside apps, without changing system colors). Fully paused when the screen is off or locked.</string>
+    <string name="timer_unit_seconds">Seconds</string>
+    <string name="timer_unit_minutes">Minutes</string>
+    <string name="timer_unit_hours">Hours</string>
+    <string name="timer_unit_seconds_short">%1$d s</string>
+    <string name="timer_unit_minutes_short">%1$d min</string>
+    <string name="timer_unit_hours_short">%1$d h</string>
+    <string name="timer_duration_min_sec">%1$d min %2$d s</string>
+    <string name="timer_duration_hour_min">%1$d h %2$d min</string>
+    <string name="timer_duration_hour_min_sec">%1$d h %2$d min %3$d s</string>
+    <string name="timer_battery_warning">Very frequent changes may increase battery usage.</string>
+
+    <!-- Queue bottom sheet -->
+    <string name="queue_title">Queue</string>
+    <string name="queue_position_summary">Position %1$d / %2$d · 1 play per media</string>
+    <string name="queue_empty_subtitle">No media in the active album</string>
+    <string name="queue_reshuffle">Reshuffle</string>
+    <string name="queue_hint">Tap to show this wallpaper · Press and hold for live preview</string>
+    <string name="queue_empty_message">Add folders or files to the active album to fill the queue.</string>
+    <string name="queue_previous_section">Previous (%1$d)</string>
+    <string name="queue_current_section">Now playing</string>
+    <string name="queue_item_meta_current">#%1$d · %2$s</string>
+    <string name="queue_item_meta">#%1$d / %2$d · %3$s</string>
+    <string name="queue_upcoming_section">Up next (%1$d remaining in this cycle)</string>
+    <string name="cd_show_wallpaper">Show wallpaper</string>
+
+    <!-- Backup dialogs -->
+    <string name="backup_date_pattern">MMM d, yyyy \'at\' HH:mm</string>
+    <string name="backup_date_unknown">Unknown date</string>
+    <string name="backup_kind_album">Single album export</string>
+    <string name="backup_kind_full">Full backup</string>
+    <string name="backup_import_title">Import this backup?</string>
+    <string name="backup_meta_line">%1$s · %2$s</string>
+    <string name="backup_meta_line_versioned">%1$s · %2$s (v%3$s)</string>
+    <string name="backup_summary_settings">• Global settings included</string>
+    <string name="backup_summary_albums">• %1$d album(s) (%2$d sources)</string>
+    <string name="backup_summary_overrides">• %1$d individual customization(s)</string>
+    <string name="backup_restore_settings">Restore global settings</string>
+    <string name="backup_import_albums">Import albums and customizations</string>
+    <string name="backup_mode_merge_title">Merge / update</string>
+    <string name="backup_mode_merge_subtitle">Updates albums with the same name and adds the others</string>
+    <string name="backup_mode_copy_title">Create as copy (safe)</string>
+    <string name="backup_mode_copy_subtitle">Creates new “(import)” albums without changing existing ones</string>
+    <string name="backup_mode_replace_title">Replace all</string>
+    <string name="backup_mode_replace_subtitle">Replaces the current album list with the backup</string>
+    <string name="backup_size_kb">%1$s KB</string>
+    <string name="backup_export_full_title">Backup exported</string>
+    <string name="backup_export_full_message">Backup file saved (%1$s):\n• All global settings\n• %2$d album(s) (%3$d sources)\n• %4$d individual customization(s) (framing, filters, video trims)</string>
+    <string name="backup_export_album_title">Album exported</string>
+    <string name="backup_export_album_message">Album “%1$s” saved (%2$s):\n• %3$d folder/file source(s)\n• %4$d individual customization(s)</string>
+    <string name="backup_export_error_title">Export failed</string>
+    <string name="backup_export_error_default">Could not write backup file.</string>
+    <string name="backup_export_album_not_found">Album not found.</string>
+    <string name="backup_export_album_error_default">Could not write album file.</string>
+    <string name="backup_invalid_file_title">Invalid file</string>
+    <string name="backup_invalid_file_message">This file is not a valid UltimateWallpapers backup.</string>
+    <string name="backup_import_done_title">Import complete</string>
+    <string name="backup_import_error_title">Import failed</string>
+    <string name="backup_import_error_default">Could not import backup.</string>
+    <string name="backup_import_line_settings">• Global settings restored.</string>
+    <string name="backup_import_line_albums">• %1$d album(s) imported.</string>
+    <string name="backup_import_line_overrides_applied">• %1$d customization(s) applied immediately.</string>
+    <string name="backup_import_line_sources_reauth">• %1$d source(s) need access again in the Albums tab: tap “Grant access” on each folder or file.</string>
+    <string name="backup_import_line_overrides_pending">• %1$d pending customization(s) will be reapplied automatically once access to the folders is granted.</string>
+    <string name="backup_import_line_empty">No items selected for import.</string>
+
+    <!-- Customize tab / framing editor -->
+    <string name="framing_no_media_selected">No media selected</string>
+    <string name="framing_no_media_short">No media</string>
+    <string name="framing_origin_custom">Custom</string>
+    <string name="framing_origin_album">Album “%1$s”</string>
+    <string name="framing_origin_global">Global</string>
+    <string name="framing_media_meta">%1$s · %2$s</string>
+    <string name="framing_action_choose">Choose</string>
+    <string name="framing_preview_size_s">S</string>
+    <string name="framing_preview_size_m">M</string>
+    <string name="framing_preview_size_l">L</string>
+    <string name="framing_action_floating">Floating</string>
+    <string name="cd_framing_floating_preview">Switch to floating preview</string>
+    <string name="cd_framing_expand_fullscreen">Expand preview to fullscreen</string>
+    <string name="framing_floating_preview_active">Floating preview active</string>
+    <string name="framing_action_pin">Pin</string>
+    <string name="framing_parallax_page_start">P1</string>
+    <string name="framing_parallax_page_end">P3</string>
+    <string name="framing_action_current_wallpaper">Current wallpaper</string>
+    <string name="framing_action_reset_framing">Reset framing</string>
+    <string name="framing_action_reset_short">Reset</string>
+    <string name="framing_action_collapse">Collapse</string>
+
+    <string name="framing_tab_framing">Framing</string>
+    <string name="framing_tab_backdrop">Backdrop</string>
+    <string name="framing_tab_filters">Filters</string>
+    <string name="framing_tab_transitions">Transitions</string>
+
+    <string name="framing_save_confirmed">Saved!</string>
+    <string name="framing_save_changes">Save changes</string>
+    <string name="framing_save_for_media">Save for this media</string>
+    <string name="framing_start_from_wallpaper">Start from this wallpaper</string>
+    <string name="framing_apply_to_album">Apply to entire “%1$s” album</string>
+    <string name="framing_set_global_default">Set as global default</string>
+    <string name="framing_remove_customization">Remove customization</string>
+
+    <string name="cd_framing_drag_preview">Move preview</string>
+    <string name="cd_framing_expand_preview">Expand preview</string>
+    <string name="cd_framing_pin_top">Pin to top</string>
+
+    <string name="framing_fullscreen_status">Zoom %1$s× · %2$d°</string>
+    <string name="framing_fullscreen_gesture_hint">1 finger: drag · 2 fingers: pinch to zoom or rotate</string>
+
+    <string name="transitions_section_title">Transition between wallpapers</string>
+    <string name="transitions_section_desc">Applies to automatic and manual changes between photos and videos.</string>
+    <string name="transition_none">None</string>
+    <string name="transition_crossfade">Crossfade</string>
+    <string name="transition_fade_black">Fade to black</string>
+    <string name="transition_zoom_fade">Zoom fade</string>
+    <string name="transition_slide">Slide</string>
+    <string name="transition_random">Random</string>
+    <string name="transitions_duration_label">Transition duration</string>
+    <string name="transitions_duration_value">%1$d ms</string>
+    <string name="transitions_battery_note">May use slightly more battery during transitions.</string>
+
+    <string name="framing_fit_mode_label">Fit mode</string>
+    <string name="framing_fit_crop">Fill</string>
+    <string name="framing_fit_fit">Fit</string>
+    <string name="framing_fit_stretch">Stretch</string>
+    <string name="framing_bounds_label">Movement limits (snap enabled)</string>
+    <string name="framing_bounds_free">Free</string>
+    <string name="framing_bounds_free_default">Free (default)</string>
+    <string name="framing_bounds_constrained">Constrained</string>
+    <string name="framing_bounds_constrained_desc">Stays inside the image and screen edges · snaps gently to center and right angles.</string>
+    <string name="framing_bounds_free_desc">Moves freely past the edges · snaps gently to center, 1× zoom, and 0°/90° angles.</string>
+
+    <string name="framing_zoom_label">Zoom</string>
+    <string name="framing_zoom_value">%1$s×</string>
+    <string name="framing_zoom_step">0.01×</string>
+    <string name="cd_framing_zoom_decrease">Zoom −0.01×</string>
+    <string name="cd_framing_zoom_increase">Zoom +0.01×</string>
+    <string name="cd_framing_reset_param">Reset %1$s</string>
+    <string name="framing_offset_x_label">Horizontal offset</string>
+    <string name="framing_offset_y_label">Vertical offset</string>
+    <string name="framing_offset_step">1%</string>
+    <string name="cd_framing_offset_decrease">Decrease %1$s by 1%%</string>
+    <string name="cd_framing_offset_increase">Increase %1$s by 1%%</string>
+    <string name="framing_rotation_label">Rotation</string>
+    <string name="framing_degrees_value">%1$d°</string>
+    <string name="framing_degrees_positive_value">+%1$d°</string>
+    <string name="framing_fit_after_rotation">Fit to height after rotation</string>
+    <string name="framing_fine_angle_label">Fine angle</string>
+    <string name="framing_parallax_title">3-page parallax</string>
+    <string name="framing_parallax_desc">Off by default (still image). Turn on to scroll across a panorama.</string>
+
+    <string name="backdrop_intro">Visible in Fit mode, when zoomed below 1×, or when offset.</string>
+    <string name="backdrop_mode_solid">Solid color</string>
+    <string name="backdrop_mode_ambient_blur">Ambient blur</string>
+    <string name="backdrop_ambient_blur_strength">Ambient blur strength</string>
+    <string name="backdrop_quick_palette">Quick palette</string>
+    <string name="backdrop_color_oled_black">OLED black</string>
+    <string name="backdrop_color_charcoal">Charcoal</string>
+    <string name="backdrop_color_gray">Gray</string>
+    <string name="backdrop_color_white">White</string>
+    <string name="backdrop_color_midnight_blue">Midnight blue</string>
+    <string name="backdrop_color_forest">Forest</string>
+    <string name="backdrop_color_burgundy">Burgundy</string>
+    <string name="backdrop_color_amber">Amber</string>
+    <string name="framing_preview_empty">No media\nin album</string>
+    <string name="backdrop_hex_label">Color code (#RRGGBB)</string>
+    <string name="backdrop_channel_red">Red (R)</string>
+    <string name="backdrop_channel_green">Green (G)</string>
+    <string name="backdrop_channel_blue">Blue (B)</string>
+    <string name="backdrop_edge_fade_label">Edge fade</string>
+    <string name="backdrop_edge_fade_desc">Softens the edges of the media so it blends smoothly into the background.</string>
+
+    <string name="filter_brightness_label">Brightness</string>
+    <string name="filter_contrast_label">Contrast</string>
+    <string name="filter_saturation_label">Saturation</string>
+    <string name="filter_blur_label">Image blur</string>
+    <string name="filter_vignette_label">Vignette</string>
+    <string name="filter_reset_all">Reset all filters</string>
+    <string name="format_percent">%1$d%%</string>
+
+    <string name="video_trim_title">Video trim (live preview)</string>
+    <string name="video_trim_full">Full</string>
+    <string name="video_trim_summary">Clip: %1$s / %2$s · drag a handle to preview the exact frame</string>
+    <string name="video_trim_start_at">Start at %1$s</string>
+    <string name="video_trim_end_at">End at %1$s</string>
+    <string name="video_trim_step">0.5 s</string>
+    <string name="cd_video_trim_start_decrease">Move start back 0.5 s</string>
+    <string name="cd_video_trim_start_increase">Move start forward 0.5 s</string>
+    <string name="cd_video_trim_end_decrease">Move end back 0.5 s</string>
+    <string name="cd_video_trim_end_increase">Move end forward 0.5 s</string>
+
+    <string name="dialog_apply_album_title">Apply to entire album?</string>
+    <string name="dialog_apply_album_message">These framing, backdrop, and filter settings will become the default for the “%1$s” album.</string>
+    <string name="dialog_apply_album_overwrite">Also overwrite individual customizations already saved for media in this album</string>
+
+    <!-- Media browser & picker -->
+    <string name="media_peek_video_label">Video preview</string>
+    <string name="media_peek_unavailable">Preview unavailable</string>
+    <string name="media_peek_release_hint">Release to close preview</string>
+    <string name="media_picker_title">Choose media</string>
+    <string name="media_picker_title_with_count">%1$s (%2$d)</string>
+    <string name="media_picker_hint">Tap to customize · Press and hold to preview</string>
+    <string name="media_picker_search_placeholder">Search by file name…</string>
+    <string name="media_filter_all">All</string>
+    <string name="media_filter_photos">Photos</string>
+    <string name="media_filter_videos">Videos</string>
+    <string name="media_filter_custom">Custom</string>
+    <string name="media_badge_custom">Custom</string>
+</resources>
