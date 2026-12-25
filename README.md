@@ -1,7 +1,7 @@
 # UltimateWallpapers
 
 > [!NOTE]
-> **AI Disclosure:** The codebase, web interface, and documentation of this project were generated with AI assistance (directed, tested, and configured by the repository maintainer).
+> **AI Disclosure:** The codebase, UI, and documentation of this project were generated with AI assistance (directed, tested, and configured by the repository maintainer).
 
 Open-source Android Live Wallpaper for dynamic photo and video albums, with per-media framing, visual effects, and zero network permissions.
 
