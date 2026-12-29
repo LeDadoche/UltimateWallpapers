@@ -21,6 +21,7 @@ import io.github.ultimatewallpapers.data.model.ConfigOrigin
 import io.github.ultimatewallpapers.data.model.EffectiveVisualConfig
 import io.github.ultimatewallpapers.data.model.FilterConfig
 import io.github.ultimatewallpapers.data.model.FramingConfig
+import io.github.ultimatewallpapers.data.model.LockScreenRotationMode
 import io.github.ultimatewallpapers.data.model.LongVideoBehavior
 import io.github.ultimatewallpapers.data.model.SourceType
 import io.github.ultimatewallpapers.data.model.SyncResult
@@ -168,9 +169,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             refreshPersistedReadUris()
             val active = repository.ensureDefaultAlbum()
             _selectedAlbumId.value = active.id
-            // Sync folders on app open and refresh upcoming random order for the new session
+            // Sync folders on app open without modifying the queue order
             runSync(active.id, showWhenZero = false)
-            repository.reshuffleUpcomingActiveAlbum(forceFullCycle = false)
             selectCurrentLiveMediaForEditing()
             refreshQueueSnapshot()
         }
@@ -588,6 +588,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun toggleMediaFavorite(mediaId: Long) {
+        viewModelScope.launch {
+            repository.toggleMediaFavorite(mediaId)
+            val editing = _editingMedia.value
+            if (editing != null && editing.id == mediaId) {
+                repository.getMediaById(mediaId)?.let { _editingMedia.value = it }
+            }
+            refreshQueueSnapshot()
+        }
+    }
+
+    fun setFavoriteWeight(weight: Int) {
+        viewModelScope.launch {
+            repository.updateFavoriteWeight(weight)
+            refreshQueueSnapshot()
+        }
+    }
+
     // --- Framing Editor & Multi-step Undo ---
 
     fun notifyEditModeProtectedOnResume() {
@@ -939,6 +957,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setLockScreenAlbumId(albumId: Long?) {
+        viewModelScope.launch {
+            settingsRepository.setLockScreenAlbumId(albumId)
+            if (albumId != null) {
+                repository.syncAlbumIfNeverScanned(albumId)
+            }
+            commandBus.send(WallpaperCommand.ReloadActiveAlbum)
+        }
+    }
+
+    fun setLockScreenRotationMode(mode: LockScreenRotationMode) {
+        viewModelScope.launch {
+            settingsRepository.setLockScreenRotationMode(mode)
+        }
+    }
+
     fun setSingleTapPauseVideo(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setSingleTapPauseVideo(enabled)
@@ -960,6 +994,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setTripleTapPrevious(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setTripleTapPrevious(enabled)
+        }
+    }
+
+    fun setReshuffleOnServiceRestart(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setReshuffleOnServiceRestart(enabled)
         }
     }
 

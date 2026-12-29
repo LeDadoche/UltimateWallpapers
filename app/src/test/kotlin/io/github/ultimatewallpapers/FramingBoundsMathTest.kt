@@ -150,4 +150,133 @@ class FramingBoundsMathTest {
         assertEquals(1.0f, ext.rotatedHalfH, 0.001f)
         assertEquals(1920f / 1080f, ext.rotatedHalfW, 0.001f)
     }
+
+    @Test
+    fun effectiveCroppedAspectReflectsMarginsAndEnforcesMinimumTenPercentSpan() {
+        val uncropped = FramingConfig()
+        assertEquals(
+            1920f / 1080f,
+            FramingBoundsMath.effectiveCroppedAspect(uncropped, 1920, 1080),
+            0.0001f,
+        )
+
+        val symmetricHorizontal = FramingConfig(cropLeft = 0.25f, cropRight = 0.25f)
+        assertEquals(
+            (1920f * 0.50f) / 1080f,
+            FramingBoundsMath.effectiveCroppedAspect(symmetricHorizontal, 1920, 1080),
+            0.0001f,
+        )
+
+        val asymmetric = FramingConfig(
+            cropLeft = 0.10f,
+            cropRight = 0.30f,
+            cropTop = 0.20f,
+            cropBottom = 0.10f,
+        )
+        assertEquals(
+            (1920f * 0.60f) / (1080f * 0.70f),
+            FramingBoundsMath.effectiveCroppedAspect(asymmetric, 1920, 1080),
+            0.0001f,
+        )
+
+        // Exceeding 90% combined crop must clamp strictly to preserve >= 10% width and height
+        val overCropped = FramingConfig(
+            cropLeft = 0.75f,
+            cropRight = 0.60f,
+            cropTop = 0.95f,
+            cropBottom = 0.50f,
+        )
+        val sanitized = FramingBoundsMath.sanitizeCrop(overCropped)
+        assertEquals(0.75f, sanitized.left, 0.0001f)
+        assertEquals(0.15f, sanitized.right, 0.0001f)
+        assertEquals(0.90f, sanitized.top, 0.0001f)
+        assertEquals(0.0f, sanitized.bottom, 0.0001f)
+        assertEquals(0.10f, sanitized.widthFraction, 0.0001f)
+        assertEquals(0.10f, sanitized.heightFraction, 0.0001f)
+        assertEquals(
+            (1920f * 0.10f) / (1080f * 0.10f),
+            FramingBoundsMath.effectiveCroppedAspect(overCropped, 1920, 1080),
+            0.0001f,
+        )
+    }
+
+    @Test
+    fun croppedExtentsAndOffsetBoundsMatchCroppedProportionsWithoutStretch() {
+        // 1920x1080 cropped 30% left and 30% right -> effective 768x1080 (aspect 0.7111 > 1080/2424 = 0.4455)
+        val cropped = FramingConfig(
+            fitMode = FitMode.CROP,
+            zoom = 1.0f,
+            constrainToBounds = true,
+            cropLeft = 0.30f,
+            cropRight = 0.30f,
+        )
+        val expectedAspect = (1920f * 0.40f) / 1080f
+        val surfaceAspect = 1080f / 2424f
+
+        val cropExt = FramingBoundsMath.computeBaseHalfExtents(
+            framing = cropped,
+            surfaceWidth = 1080,
+            surfaceHeight = 2424,
+            logicalMediaWidth = 1920,
+            logicalMediaHeight = 1080,
+        )
+        assertEquals(1.0f, cropExt.halfH, 0.001f)
+        assertEquals(expectedAspect, cropExt.halfW, 0.001f)
+
+        val bounds = FramingBoundsMath.computeOffsetBounds(
+            framing = cropped,
+            surfaceWidth = 1080,
+            surfaceHeight = 2424,
+            logicalMediaWidth = 1920,
+            logicalMediaHeight = 1080,
+        )
+        assertEquals(0f, bounds.maxOffsetY, 0.001f)
+        assertEquals((expectedAspect - surfaceAspect) / surfaceAspect, bounds.maxOffsetX, 0.001f)
+
+        // In FIT mode, the drawn quad must preserve exact cropped aspect ratio
+        val fitExt = FramingBoundsMath.computeBaseHalfExtents(
+            framing = cropped.copy(fitMode = FitMode.FIT),
+            surfaceWidth = 1080,
+            surfaceHeight = 2424,
+            logicalMediaWidth = 1920,
+            logicalMediaHeight = 1080,
+        )
+        assertEquals(surfaceAspect, fitExt.halfW, 0.001f)
+        assertEquals(surfaceAspect / expectedAspect, fitExt.halfH, 0.001f)
+        assertEquals(expectedAspect, fitExt.halfW / fitExt.halfH, 0.001f)
+    }
+
+    @Test
+    fun quadCropRectMapsVisualMarginsAcrossVideoRotations() {
+        val framing = FramingConfig(
+            cropLeft = 0.10f,
+            cropTop = 0.20f,
+            cropRight = 0.30f,
+            cropBottom = 0.05f,
+        )
+
+        val r0 = FramingBoundsMath.computeQuadCropRect(framing, 0)
+        assertEquals(0.10f, r0.uMin, 0.0001f)
+        assertEquals(0.05f, r0.vMin, 0.0001f)
+        assertEquals(0.70f, r0.uMax, 0.0001f)
+        assertEquals(0.80f, r0.vMax, 0.0001f)
+
+        val r90 = FramingBoundsMath.computeQuadCropRect(framing, 90)
+        assertEquals(0.20f, r90.uMin, 0.0001f)
+        assertEquals(0.10f, r90.vMin, 0.0001f)
+        assertEquals(0.95f, r90.uMax, 0.0001f)
+        assertEquals(0.70f, r90.vMax, 0.0001f)
+
+        val r180 = FramingBoundsMath.computeQuadCropRect(framing, 180)
+        assertEquals(0.30f, r180.uMin, 0.0001f)
+        assertEquals(0.20f, r180.vMin, 0.0001f)
+        assertEquals(0.90f, r180.uMax, 0.0001f)
+        assertEquals(0.95f, r180.vMax, 0.0001f)
+
+        val r270 = FramingBoundsMath.computeQuadCropRect(framing, 270)
+        assertEquals(0.05f, r270.uMin, 0.0001f)
+        assertEquals(0.30f, r270.vMin, 0.0001f)
+        assertEquals(0.80f, r270.uMax, 0.0001f)
+        assertEquals(0.90f, r270.vMax, 0.0001f)
+    }
 }

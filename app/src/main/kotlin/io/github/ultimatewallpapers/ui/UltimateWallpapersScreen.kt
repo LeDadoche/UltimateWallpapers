@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.FileUpload
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PhotoLibrary
@@ -137,7 +138,10 @@ import io.github.ultimatewallpapers.data.db.MediaItemEntity
 import io.github.ultimatewallpapers.data.model.AppColorPalette
 import io.github.ultimatewallpapers.data.model.AppSettings
 import io.github.ultimatewallpapers.data.model.AppThemeMode
+import io.github.ultimatewallpapers.data.model.LockScreenRotationMode
 import io.github.ultimatewallpapers.data.model.LongVideoBehavior
+import io.github.ultimatewallpapers.data.model.MAX_FAVORITE_WEIGHT
+import io.github.ultimatewallpapers.data.model.MIN_FAVORITE_WEIGHT
 import io.github.ultimatewallpapers.data.model.MediaType
 import io.github.ultimatewallpapers.data.model.SourceType
 import io.github.ultimatewallpapers.ui.framing.FramingEditorTab
@@ -490,6 +494,7 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
                     0 -> AlbumsTab(
                         albums = albums,
                         selectedAlbum = selectedAlbum,
+                        lockScreenAlbumId = settings.lockScreenAlbumId,
                         sources = sources,
                         persistedReadUris = persistedReadUris,
                         pendingOverridesCount = pendingOverridesCount,
@@ -598,17 +603,23 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
                             viewModel.applyDraftToSelectedAlbum(clearOverrides)
                         },
                         onSaveGlobalDefault = { viewModel.saveDraftAsGlobalDefault() },
+                        onToggleFavorite = { viewModel.toggleMediaFavorite(it) },
                     )
 
                     2 -> SettingsTab(
                         settings = settings,
+                        albums = albums,
                         isBackupBusy = isBackupBusy,
                         onThemeModeSelected = { viewModel.setThemeMode(it) },
                         onUseDynamicColorChanged = { viewModel.setUseDynamicColor(it) },
                         onColorPaletteSelected = { viewModel.setColorPalette(it) },
                         onTimerIntervalSelected = { viewModel.setTimerIntervalSeconds(it) },
+                        onFavoriteWeightSelected = { viewModel.setFavoriteWeight(it) },
                         onLongVideoBehaviorSelected = { viewModel.setLongVideoBehavior(it) },
                         onPlayVideoOnLockScreenChanged = { viewModel.setPlayVideoOnLockScreen(it) },
+                        onLockScreenAlbumSelected = { viewModel.setLockScreenAlbumId(it) },
+                        onLockScreenRotationModeSelected = { viewModel.setLockScreenRotationMode(it) },
+                        onReshuffleOnServiceRestartChanged = { viewModel.setReshuffleOnServiceRestart(it) },
                         onSingleTapPauseChanged = { viewModel.setSingleTapPauseVideo(it) },
                         onEdgeHold2xChanged = { viewModel.setEdgeHoldSpeed2x(it) },
                         onDoubleTapChanged = { viewModel.setDoubleTapNext(it) },
@@ -645,6 +656,7 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
             onPrevious = { viewModel.skipPrevious() },
             onNext = { viewModel.skipNext() },
             onReshuffleUpcoming = { viewModel.reshuffleUpcomingQueue() },
+            onToggleFavorite = { viewModel.toggleMediaFavorite(it) },
         )
     }
 
@@ -662,6 +674,7 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
                 viewModel.selectMediaForEditing(item)
                 navigateToTab(1, autoLoadLiveWallpaper = false)
             },
+            onToggleFavorite = { viewModel.toggleMediaFavorite(it) },
         )
     }
 
@@ -742,10 +755,12 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AlbumsTab(
     albums: List<AlbumSummary>,
     selectedAlbum: AlbumSummary?,
+    lockScreenAlbumId: Long?,
     sources: List<AlbumSourceEntity>,
     persistedReadUris: Set<String>,
     pendingOverridesCount: Int,
@@ -845,6 +860,17 @@ private fun AlbumsTab(
                         } else {
                             null
                         },
+                        trailingIcon = if (album.id == lockScreenAlbumId) {
+                            {
+                                Icon(
+                                    Icons.Default.Lock,
+                                    contentDescription = stringResource(R.string.cd_lockscreen_album),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
                     )
                 }
             }
@@ -911,6 +937,63 @@ private fun AlbumsTab(
                             }
                         }
 
+                        val isSelectedLockScreenAlbum = selectedAlbum.id == lockScreenAlbumId
+                        if (selectedAlbum.isActive || isSelectedLockScreenAlbum) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                if (selectedAlbum.isActive) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Default.CheckCircle,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.albums_active_badge),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (isSelectedLockScreenAlbum) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Lock,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.albums_lockscreen_badge),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Medium,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         if (!selectedAlbum.isActive) {
                             Button(
                                 onClick = { onActivateAlbum(selectedAlbum.id) },
@@ -923,29 +1006,6 @@ private fun AlbumsTab(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                            }
-                        } else {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Icon(
-                                        Icons.Default.CheckCircle,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.albums_active_badge),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Medium,
-                                    )
-                                }
                             }
                         }
 
@@ -1484,13 +1544,18 @@ private fun SourceItemCard(
 @Composable
 private fun SettingsTab(
     settings: AppSettings,
+    albums: List<AlbumSummary>,
     isBackupBusy: Boolean,
     onThemeModeSelected: (AppThemeMode) -> Unit,
     onUseDynamicColorChanged: (Boolean) -> Unit,
     onColorPaletteSelected: (AppColorPalette) -> Unit,
     onTimerIntervalSelected: (Int) -> Unit,
+    onFavoriteWeightSelected: (Int) -> Unit,
     onLongVideoBehaviorSelected: (LongVideoBehavior) -> Unit,
     onPlayVideoOnLockScreenChanged: (Boolean) -> Unit,
+    onLockScreenAlbumSelected: (Long?) -> Unit,
+    onLockScreenRotationModeSelected: (LockScreenRotationMode) -> Unit,
+    onReshuffleOnServiceRestartChanged: (Boolean) -> Unit,
     onSingleTapPauseChanged: (Boolean) -> Unit,
     onEdgeHold2xChanged: (Boolean) -> Unit,
     onDoubleTapChanged: (Boolean) -> Unit,
@@ -1660,6 +1725,44 @@ private fun SettingsTab(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
+                        text = stringResource(R.string.settings_favorite_frequency_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_favorite_frequency_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        (MIN_FAVORITE_WEIGHT..MAX_FAVORITE_WEIGHT).forEach { weight ->
+                            FilterChip(
+                                selected = settings.favoriteWeight == weight,
+                                onClick = { onFavoriteWeightSelected(weight) },
+                                label = { Text(stringResource(R.string.settings_favorite_weight_chip, weight)) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                ),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
                         text = stringResource(R.string.settings_video_lockscreen_title),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
@@ -1742,6 +1845,110 @@ private fun SettingsTab(
                         Switch(
                             checked = settings.playVideoOnLockScreen,
                             onCheckedChange = onPlayVideoOnLockScreenChanged,
+                        )
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                    )
+
+                    Text(
+                        text = stringResource(R.string.settings_lockscreen_album_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_lockscreen_album_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        FilterChip(
+                            selected = settings.lockScreenAlbumId == null,
+                            onClick = { onLockScreenAlbumSelected(null) },
+                            label = { Text(stringResource(R.string.settings_lockscreen_album_same_as_home)) },
+                        )
+                        albums.forEach { album ->
+                            FilterChip(
+                                selected = settings.lockScreenAlbumId == album.id,
+                                onClick = { onLockScreenAlbumSelected(album.id) },
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            R.string.albums_chip_label,
+                                            album.name,
+                                            album.totalMediaCount,
+                                        ),
+                                    )
+                                },
+                            )
+                        }
+                    }
+
+                    val selectedLockAlbum = albums.find { it.id == settings.lockScreenAlbumId }
+                    if (selectedLockAlbum != null && selectedLockAlbum.totalMediaCount == 0) {
+                        Text(
+                            text = stringResource(R.string.settings_lockscreen_album_empty_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    if (settings.lockScreenAlbumId != null) {
+                        val lockScreenRotationModes = listOf(
+                            LockScreenRotationMode.ON_LOCK to R.string.settings_lockscreen_rotation_on_lock,
+                            LockScreenRotationMode.FOLLOW_TIMER to R.string.settings_lockscreen_rotation_follow_timer,
+                            LockScreenRotationMode.FIXED to R.string.settings_lockscreen_rotation_fixed,
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_lockscreen_rotation_title),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            lockScreenRotationModes.forEach { (mode, labelRes) ->
+                                FilterChip(
+                                    selected = settings.lockScreenRotationMode == mode,
+                                    onClick = { onLockScreenRotationModeSelected(mode) },
+                                    label = { Text(stringResource(labelRes)) },
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 4.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                    )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_reshuffle_on_restart_title),
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_reshuffle_on_restart_desc),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = settings.reshuffleOnServiceRestart,
+                            onCheckedChange = onReshuffleOnServiceRestartChanged,
                         )
                     }
                 }

@@ -7,20 +7,32 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import io.github.ultimatewallpapers.data.model.AppColorPalette
 import io.github.ultimatewallpapers.data.model.AppSettings
 import io.github.ultimatewallpapers.data.model.AppThemeMode
+import io.github.ultimatewallpapers.data.model.DEFAULT_FAVORITE_WEIGHT
 import io.github.ultimatewallpapers.data.model.FilterConfig
 import io.github.ultimatewallpapers.data.model.FramingConfig
+import io.github.ultimatewallpapers.data.model.LockScreenRotationMode
 import io.github.ultimatewallpapers.data.model.LongVideoBehavior
+import io.github.ultimatewallpapers.data.model.MAX_FAVORITE_WEIGHT
 import io.github.ultimatewallpapers.data.model.MAX_ROTATION_INTERVAL_SECONDS
+import io.github.ultimatewallpapers.data.model.MIN_FAVORITE_WEIGHT
 import io.github.ultimatewallpapers.data.model.MIN_ROTATION_INTERVAL_SECONDS
 import io.github.ultimatewallpapers.data.model.TransitionMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
+
+data class LockScreenPlaybackCursor(
+    val albumId: Long?,
+    val queuePosition: Int,
+    val mediaId: Long?,
+)
 
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "ultimate_wallpapers_settings",
@@ -39,16 +51,22 @@ class SettingsRepository(context: Context) {
         val TRANSITION_MODE = stringPreferencesKey("transition_mode")
         val TRANSITION_DURATION_MS = intPreferencesKey("transition_duration_ms")
         val PLAY_VIDEO_ON_LOCK_SCREEN = booleanPreferencesKey("play_video_on_lock_screen")
+        val LOCK_SCREEN_ALBUM_ID = longPreferencesKey("lock_screen_album_id")
+        val LOCK_SCREEN_ROTATION_MODE = stringPreferencesKey("lock_screen_rotation_mode")
+        val LOCK_SCREEN_QUEUE_POS = intPreferencesKey("lock_screen_queue_pos")
+        val LOCK_SCREEN_MEDIA_ID = longPreferencesKey("lock_screen_media_id")
         val SINGLE_TAP_PAUSE_VIDEO = booleanPreferencesKey("single_tap_pause_video")
         val EDGE_HOLD_SPEED_2X = booleanPreferencesKey("edge_hold_speed_2x")
         val DOUBLE_TAP_NEXT = booleanPreferencesKey("double_tap_next")
         val TRIPLE_TAP_PREVIOUS = booleanPreferencesKey("triple_tap_previous")
+        val RESHUFFLE_ON_SERVICE_RESTART = booleanPreferencesKey("reshuffle_on_service_restart")
         val TIMER_PAUSED = booleanPreferencesKey("timer_paused")
         val GLOBAL_FRAMING_JSON = stringPreferencesKey("global_framing_json")
         val GLOBAL_FILTERS_JSON = stringPreferencesKey("global_filters_json")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
         val COLOR_PALETTE = stringPreferencesKey("color_palette")
+        val FAVORITE_WEIGHT = intPreferencesKey("favorite_weight")
     }
 
     val settingsFlow: Flow<AppSettings> = dataStore.data.map { prefs ->
@@ -70,10 +88,15 @@ class SettingsRepository(context: Context) {
             } ?: TransitionMode.CUT,
             transitionDurationMs = (prefs[Keys.TRANSITION_DURATION_MS] ?: 350).coerceIn(100, 1500),
             playVideoOnLockScreen = prefs[Keys.PLAY_VIDEO_ON_LOCK_SCREEN] ?: true,
+            lockScreenAlbumId = prefs[Keys.LOCK_SCREEN_ALBUM_ID],
+            lockScreenRotationMode = prefs[Keys.LOCK_SCREEN_ROTATION_MODE]?.let {
+                runCatching { LockScreenRotationMode.valueOf(it) }.getOrNull()
+            } ?: LockScreenRotationMode.ON_LOCK,
             singleTapPauseVideoEnabled = prefs[Keys.SINGLE_TAP_PAUSE_VIDEO] ?: true,
             edgeHoldSpeed2xEnabled = prefs[Keys.EDGE_HOLD_SPEED_2X] ?: true,
             doubleTapNextEnabled = prefs[Keys.DOUBLE_TAP_NEXT] ?: true,
             tripleTapPreviousEnabled = prefs[Keys.TRIPLE_TAP_PREVIOUS] ?: true,
+            reshuffleOnServiceRestart = prefs[Keys.RESHUFFLE_ON_SERVICE_RESTART] ?: false,
             isTimerPaused = prefs[Keys.TIMER_PAUSED] ?: false,
             globalFraming = framing,
             globalFilters = filters,
@@ -84,6 +107,8 @@ class SettingsRepository(context: Context) {
             colorPalette = prefs[Keys.COLOR_PALETTE]?.let {
                 runCatching { AppColorPalette.valueOf(it) }.getOrNull()
             } ?: AppColorPalette.CYAN_NIGHT,
+            favoriteWeight = (prefs[Keys.FAVORITE_WEIGHT] ?: DEFAULT_FAVORITE_WEIGHT)
+                .coerceIn(MIN_FAVORITE_WEIGHT, MAX_FAVORITE_WEIGHT),
         )
     }
 
@@ -112,6 +137,46 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[Keys.PLAY_VIDEO_ON_LOCK_SCREEN] = enabled }
     }
 
+    suspend fun setLockScreenAlbumId(albumId: Long?) {
+        dataStore.edit { prefs ->
+            val previous = prefs[Keys.LOCK_SCREEN_ALBUM_ID]
+            if (albumId == null) {
+                prefs.remove(Keys.LOCK_SCREEN_ALBUM_ID)
+            } else {
+                prefs[Keys.LOCK_SCREEN_ALBUM_ID] = albumId
+            }
+            if (previous != albumId) {
+                prefs.remove(Keys.LOCK_SCREEN_QUEUE_POS)
+                prefs.remove(Keys.LOCK_SCREEN_MEDIA_ID)
+            }
+        }
+    }
+
+    suspend fun setLockScreenRotationMode(mode: LockScreenRotationMode) {
+        dataStore.edit { it[Keys.LOCK_SCREEN_ROTATION_MODE] = mode.name }
+    }
+
+    suspend fun getLockScreenPlaybackCursor(): LockScreenPlaybackCursor {
+        val prefs = dataStore.data.first()
+        return LockScreenPlaybackCursor(
+            albumId = prefs[Keys.LOCK_SCREEN_ALBUM_ID],
+            queuePosition = prefs[Keys.LOCK_SCREEN_QUEUE_POS] ?: 0,
+            mediaId = prefs[Keys.LOCK_SCREEN_MEDIA_ID],
+        )
+    }
+
+    suspend fun saveLockScreenPlaybackCursor(albumId: Long, position: Int, mediaId: Long?) {
+        dataStore.edit { prefs ->
+            if (prefs[Keys.LOCK_SCREEN_ALBUM_ID] != albumId) return@edit
+            prefs[Keys.LOCK_SCREEN_QUEUE_POS] = position.coerceAtLeast(0)
+            if (mediaId == null) {
+                prefs.remove(Keys.LOCK_SCREEN_MEDIA_ID)
+            } else {
+                prefs[Keys.LOCK_SCREEN_MEDIA_ID] = mediaId
+            }
+        }
+    }
+
     suspend fun setSingleTapPauseVideo(enabled: Boolean) {
         dataStore.edit { it[Keys.SINGLE_TAP_PAUSE_VIDEO] = enabled }
     }
@@ -130,6 +195,10 @@ class SettingsRepository(context: Context) {
 
     suspend fun setTripleTapPrevious(enabled: Boolean) {
         dataStore.edit { it[Keys.TRIPLE_TAP_PREVIOUS] = enabled }
+    }
+
+    suspend fun setReshuffleOnServiceRestart(enabled: Boolean) {
+        dataStore.edit { it[Keys.RESHUFFLE_ON_SERVICE_RESTART] = enabled }
     }
 
     suspend fun updateGlobalFraming(framing: FramingConfig) {
@@ -152,6 +221,12 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[Keys.COLOR_PALETTE] = palette.name }
     }
 
+    suspend fun setFavoriteWeight(weight: Int) {
+        dataStore.edit {
+            it[Keys.FAVORITE_WEIGHT] = weight.coerceIn(MIN_FAVORITE_WEIGHT, MAX_FAVORITE_WEIGHT)
+        }
+    }
+
     suspend fun replaceAllSettings(settings: AppSettings) {
         dataStore.edit { prefs ->
             prefs[Keys.TIMER_INTERVAL_SECONDS] = settings.timerIntervalSeconds.coerceIn(
@@ -162,16 +237,30 @@ class SettingsRepository(context: Context) {
             prefs[Keys.TRANSITION_MODE] = settings.transitionMode.name
             prefs[Keys.TRANSITION_DURATION_MS] = settings.transitionDurationMs.coerceIn(100, 1500)
             prefs[Keys.PLAY_VIDEO_ON_LOCK_SCREEN] = settings.playVideoOnLockScreen
+            prefs[Keys.LOCK_SCREEN_ROTATION_MODE] = settings.lockScreenRotationMode.name
+            if (settings.lockScreenAlbumId != null) {
+                val previous = prefs[Keys.LOCK_SCREEN_ALBUM_ID]
+                prefs[Keys.LOCK_SCREEN_ALBUM_ID] = settings.lockScreenAlbumId
+                if (previous != settings.lockScreenAlbumId) {
+                    prefs.remove(Keys.LOCK_SCREEN_QUEUE_POS)
+                    prefs.remove(Keys.LOCK_SCREEN_MEDIA_ID)
+                }
+            }
             prefs[Keys.SINGLE_TAP_PAUSE_VIDEO] = settings.singleTapPauseVideoEnabled
             prefs[Keys.EDGE_HOLD_SPEED_2X] = settings.edgeHoldSpeed2xEnabled
             prefs[Keys.DOUBLE_TAP_NEXT] = settings.doubleTapNextEnabled
             prefs[Keys.TRIPLE_TAP_PREVIOUS] = settings.tripleTapPreviousEnabled
+            prefs[Keys.RESHUFFLE_ON_SERVICE_RESTART] = settings.reshuffleOnServiceRestart
             prefs[Keys.TIMER_PAUSED] = settings.isTimerPaused
             prefs[Keys.GLOBAL_FRAMING_JSON] = json.encodeToString(settings.globalFraming)
             prefs[Keys.GLOBAL_FILTERS_JSON] = json.encodeToString(settings.globalFilters)
             prefs[Keys.THEME_MODE] = settings.themeMode.name
             prefs[Keys.USE_DYNAMIC_COLOR] = settings.useDynamicColor
             prefs[Keys.COLOR_PALETTE] = settings.colorPalette.name
+            prefs[Keys.FAVORITE_WEIGHT] = settings.favoriteWeight.coerceIn(
+                MIN_FAVORITE_WEIGHT,
+                MAX_FAVORITE_WEIGHT,
+            )
         }
     }
 }

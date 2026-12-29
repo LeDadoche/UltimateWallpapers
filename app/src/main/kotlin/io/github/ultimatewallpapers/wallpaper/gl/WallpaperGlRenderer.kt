@@ -950,6 +950,7 @@ class WallpaperGlRenderer(
                 // ambientBlurStrength == 0f (crisp backdrop, zero blur FBO cost) or FBO fallback
                 computeCropBackdropMatrix(framing)
                 drawMediaQuad(
+                    cropRect = FramingBoundsMath.computeQuadCropRect(framing, mediaUnappliedRotation),
                     blurRadius = 0f,
                     brightness = -0.14f,
                     contrast = 0.95f,
@@ -976,6 +977,7 @@ class WallpaperGlRenderer(
             featherUvY = (featherWorld / (2f * halfY)).coerceAtMost(0.48f)
         }
         drawMediaQuad(
+            cropRect = FramingBoundsMath.computeQuadCropRect(framing, mediaUnappliedRotation),
             blurRadius = filters.blurStrength.coerceIn(0f, 1f) * 0.032f,
             brightness = filters.brightness,
             contrast = filters.contrast,
@@ -1030,6 +1032,7 @@ class WallpaperGlRenderer(
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
         computeCropBackdropMatrix(framing)
         drawMediaQuad(
+            cropRect = FramingBoundsMath.computeQuadCropRect(framing, mediaUnappliedRotation),
             blurRadius = 0f,
             brightness = 0f,
             contrast = 1f,
@@ -1160,6 +1163,7 @@ class WallpaperGlRenderer(
     }
 
     private fun drawMediaQuad(
+        cropRect: QuadCropRect,
         blurRadius: Float,
         brightness: Float,
         contrast: Float,
@@ -1179,6 +1183,24 @@ class WallpaperGlRenderer(
         val logicalW = (if (swapped) mediaHeight else mediaWidth).coerceAtLeast(1).toFloat()
         val logicalH = (if (swapped) mediaWidth else mediaHeight).coerceAtLeast(1).toFloat()
         val aspectCorrectionX = logicalH / logicalW
+
+        // Transform the 4 corners of cropRect through texMatrix to bound blur taps strictly inside the cropped region
+        val s0 = texMatrix[0] * cropRect.uMin + texMatrix[4] * cropRect.vMin + texMatrix[12]
+        val t0 = texMatrix[1] * cropRect.uMin + texMatrix[5] * cropRect.vMin + texMatrix[13]
+        val s1 = texMatrix[0] * cropRect.uMax + texMatrix[4] * cropRect.vMin + texMatrix[12]
+        val t1 = texMatrix[1] * cropRect.uMax + texMatrix[5] * cropRect.vMin + texMatrix[13]
+        val s2 = texMatrix[0] * cropRect.uMin + texMatrix[4] * cropRect.vMax + texMatrix[12]
+        val t2 = texMatrix[1] * cropRect.uMin + texMatrix[5] * cropRect.vMax + texMatrix[13]
+        val s3 = texMatrix[0] * cropRect.uMax + texMatrix[4] * cropRect.vMax + texMatrix[12]
+        val t3 = texMatrix[1] * cropRect.uMax + texMatrix[5] * cropRect.vMax + texMatrix[13]
+        val rawMinS = minOf(minOf(s0, s1), minOf(s2, s3))
+        val rawMaxS = maxOf(maxOf(s0, s1), maxOf(s2, s3))
+        val rawMinT = minOf(minOf(t0, t1), minOf(t2, t3))
+        val rawMaxT = maxOf(maxOf(t0, t1), maxOf(t2, t3))
+        val safeMinS = (rawMinS + 0.001f).coerceIn(0.001f, 0.999f)
+        val safeMaxS = (rawMaxS - 0.001f).coerceIn(safeMinS, 0.999f)
+        val safeMinT = (rawMinT + 0.001f).coerceIn(0.001f, 0.999f)
+        val safeMaxT = (rawMaxT - 0.001f).coerceIn(safeMinT, 0.999f)
 
         val enableBlend = edgeFeatherUvX > 0.0001f || edgeFeatherUvY > 0.0001f
         if (enableBlend) {
@@ -1201,6 +1223,20 @@ class WallpaperGlRenderer(
 
         GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(program, "uMvpMatrix"), 1, false, mvpMatrix, 0)
         GLES30.glUniformMatrix4fv(GLES30.glGetUniformLocation(program, "uTexMatrix"), 1, false, texMatrix, 0)
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(program, "uCropRect"),
+            cropRect.uMin,
+            cropRect.vMin,
+            cropRect.uMax,
+            cropRect.vMax,
+        )
+        GLES30.glUniform4f(
+            GLES30.glGetUniformLocation(program, "uTexCropBounds"),
+            safeMinS,
+            safeMinT,
+            safeMaxS,
+            safeMaxT,
+        )
         GLES30.glUniform1f(GLES30.glGetUniformLocation(program, "uBlurRadius"), blurRadius)
         GLES30.glUniform1f(GLES30.glGetUniformLocation(program, "uBlurAspectX"), aspectCorrectionX)
         GLES30.glUniform1f(GLES30.glGetUniformLocation(program, "uBrightness"), brightness)
@@ -1313,7 +1349,7 @@ class WallpaperGlRenderer(
         val swapped = (mediaUnappliedRotation % 180) != 0
         val logicalW = (if (swapped) mediaHeight else mediaWidth).coerceAtLeast(1)
         val logicalH = (if (swapped) mediaWidth else mediaHeight).coerceAtLeast(1)
-        val mediaAspect = logicalW.toFloat() / logicalH.toFloat()
+        val mediaAspect = FramingBoundsMath.effectiveCroppedAspect(framing, logicalW, logicalH)
 
         // Exact isotropic corner-coverage formula under arbitrary rotation (no black corner triangles)
         val rad = Math.toRadians(framing.rotationDegrees.toDouble())
@@ -1442,12 +1478,17 @@ class WallpaperGlRenderer(
             attribute vec2 aTexCoord;
             uniform mat4 uMvpMatrix;
             uniform mat4 uTexMatrix;
+            uniform vec4 uCropRect;
             varying vec2 vTexCoord;
             varying vec2 vScreenUv;
             varying vec2 vQuadUv;
             void main() {
                 gl_Position = uMvpMatrix * aPosition;
-                vTexCoord = (uTexMatrix * vec4(aTexCoord, 0.0, 1.0)).xy;
+                vec2 croppedQuad = vec2(
+                    mix(uCropRect.x, uCropRect.z, aTexCoord.x),
+                    mix(uCropRect.y, uCropRect.w, aTexCoord.y)
+                );
+                vTexCoord = (uTexMatrix * vec4(croppedQuad, 0.0, 1.0)).xy;
                 vScreenUv = gl_Position.xy * 0.5 + 0.5;
                 vQuadUv = aTexCoord;
             }
@@ -1458,18 +1499,20 @@ class WallpaperGlRenderer(
             vec4 color;
             if (uBlurRadius > 0.0005) {
                 vec2 rad = vec2(uBlurRadius * uBlurAspectX, uBlurRadius);
+                vec2 bMin = uTexCropBounds.xy;
+                vec2 bMax = uTexCropBounds.zw;
                 vec4 acc = texture2D(uTexture, vTexCoord) * 0.16;
                 // Inner ring (8 taps, 0.48 * radius)
                 for (int i = 0; i < 8; i++) {
                     float a = float(i) * 0.78539816;
                     vec2 off = vec2(cos(a), sin(a)) * rad * 0.48;
-                    acc += texture2D(uTexture, clamp(vTexCoord + off, 0.001, 0.999)) * 0.06;
+                    acc += texture2D(uTexture, clamp(vTexCoord + off, bMin, bMax)) * 0.06;
                 }
                 // Outer ring (12 taps, 1.0 * radius, phase shifted)
                 for (int i = 0; i < 12; i++) {
                     float a = float(i) * 0.52359877 + 0.261799;
                     vec2 off = vec2(cos(a), sin(a)) * rad;
-                    acc += texture2D(uTexture, clamp(vTexCoord + off, 0.001, 0.999)) * 0.03;
+                    acc += texture2D(uTexture, clamp(vTexCoord + off, bMin, bMax)) * 0.03;
                 }
                 color = acc;
             } else {
@@ -1507,6 +1550,7 @@ class WallpaperGlRenderer(
         private const val PHOTO_FRAGMENT_SHADER = """
             precision mediump float;
             uniform sampler2D uTexture;
+            uniform vec4 uTexCropBounds;
             uniform float uBlurRadius;
             uniform float uBlurAspectX;
             uniform float uBrightness;
@@ -1526,6 +1570,7 @@ class WallpaperGlRenderer(
             #extension GL_OES_EGL_image_external : require
             precision mediump float;
             uniform samplerExternalOES uTexture;
+            uniform vec4 uTexCropBounds;
             uniform float uBlurRadius;
             uniform float uBlurAspectX;
             uniform float uBrightness;

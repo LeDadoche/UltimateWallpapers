@@ -13,9 +13,11 @@ import io.github.ultimatewallpapers.data.model.AppColorPalette
 import io.github.ultimatewallpapers.data.model.AppSettings
 import io.github.ultimatewallpapers.data.model.AppThemeMode
 import io.github.ultimatewallpapers.data.model.BackdropMode
+import io.github.ultimatewallpapers.data.model.DEFAULT_FAVORITE_WEIGHT
 import io.github.ultimatewallpapers.data.model.FilterConfig
 import io.github.ultimatewallpapers.data.model.FitMode
 import io.github.ultimatewallpapers.data.model.FramingConfig
+import io.github.ultimatewallpapers.data.model.LockScreenRotationMode
 import io.github.ultimatewallpapers.data.model.LongVideoBehavior
 import io.github.ultimatewallpapers.data.model.MediaType
 import io.github.ultimatewallpapers.data.model.SourceType
@@ -353,5 +355,236 @@ class BackupEngineTest {
             assertEquals(520, decodedSettings.transitionDurationMs)
             assertEquals(520, decodedSettings.toAppSettings().transitionDurationMs)
         }
+    }
+
+    @Test
+    fun reshuffleOnServiceRestartBackwardCompatibilityAndRoundTrip() {
+        val doc = BackupDocument(
+            appVersion = "1.3.7",
+            exportedAtEpochMs = 1_766_350_000_000L,
+            kind = BackupKind.FULL,
+            settings = BackupSettings.fromAppSettings(
+                AppSettings(
+                    reshuffleOnServiceRestart = true,
+                )
+            ),
+        )
+
+        // 1. Round-trip preserves reshuffleOnServiceRestart = true
+        val encoded = BackupSerializer.encode(doc)
+        val decoded = BackupSerializer.decode(encoded).getOrThrow()
+        val decodedSettings = requireNotNull(decoded.settings)
+        assertEquals(true, decodedSettings.reshuffleOnServiceRestart)
+        assertEquals(true, decodedSettings.toAppSettings().reshuffleOnServiceRestart)
+
+        // 2. Legacy JSON without reshuffleOnServiceRestart decodes cleanly to false
+        val legacyJson = encoded
+            .replace(Regex(""",\s*"reshuffleOnServiceRestart"\s*:\s*(true|false)"""), "")
+            .replace(Regex(""""reshuffleOnServiceRestart"\s*:\s*(true|false)\s*,\s*"""), "")
+        assertTrue(!legacyJson.contains("reshuffleOnServiceRestart"))
+
+        val decodedLegacy = BackupSerializer.decode(legacyJson).getOrThrow()
+        val decodedLegacySettings = requireNotNull(decodedLegacy.settings)
+        assertEquals(false, decodedLegacySettings.reshuffleOnServiceRestart)
+        assertEquals(false, decodedLegacySettings.toAppSettings().reshuffleOnServiceRestart)
+    }
+
+    @Test
+    fun lockScreenAlbumAndRotationModeBackwardCompatibilityAndRoundTrip() {
+        val doc = BackupDocument(
+            appVersion = "1.3.8",
+            exportedAtEpochMs = 1_766_350_000_000L,
+            kind = BackupKind.FULL,
+            settings = BackupSettings.fromAppSettings(
+                AppSettings(
+                    lockScreenRotationMode = LockScreenRotationMode.FIXED,
+                )
+            ),
+            albums = listOf(
+                BackupAlbum(
+                    name = "Home Album",
+                    isActive = true,
+                    isLockScreenAlbum = false,
+                ),
+                BackupAlbum(
+                    name = "Lock Screen Album",
+                    isActive = false,
+                    isLockScreenAlbum = true,
+                ),
+            ),
+        )
+
+        // 1. Round-trip preserves isLockScreenAlbum = true and LockScreenRotationMode.FIXED
+        val encoded = BackupSerializer.encode(doc)
+        val decoded = BackupSerializer.decode(encoded).getOrThrow()
+        val decodedSettings = requireNotNull(decoded.settings)
+        assertEquals(LockScreenRotationMode.FIXED, decodedSettings.lockScreenRotationMode)
+        assertEquals(LockScreenRotationMode.FIXED, decodedSettings.toAppSettings().lockScreenRotationMode)
+        assertEquals(false, decoded.albums[0].isLockScreenAlbum)
+        assertEquals(true, decoded.albums[1].isLockScreenAlbum)
+
+        // 2. Legacy JSON without lockScreenRotationMode / isLockScreenAlbum decodes cleanly with defaults
+        val legacyJson = encoded
+            .replace(Regex(""",\s*"lockScreenRotationMode"\s*:\s*"[^"]+""""), "")
+            .replace(Regex(""""lockScreenRotationMode"\s*:\s*"[^"]+"\s*,\s*"""), "")
+            .replace(Regex(""",\s*"isLockScreenAlbum"\s*:\s*(true|false)"""), "")
+            .replace(Regex(""""isLockScreenAlbum"\s*:\s*(true|false)\s*,\s*"""), "")
+        assertTrue(!legacyJson.contains("lockScreenRotationMode"))
+        assertTrue(!legacyJson.contains("isLockScreenAlbum"))
+
+        val decodedLegacy = BackupSerializer.decode(legacyJson).getOrThrow()
+        val decodedLegacySettings = requireNotNull(decodedLegacy.settings)
+        assertEquals(LockScreenRotationMode.ON_LOCK, decodedLegacySettings.lockScreenRotationMode)
+        assertEquals(LockScreenRotationMode.ON_LOCK, decodedLegacySettings.toAppSettings().lockScreenRotationMode)
+        assertTrue(decodedLegacy.albums.all { !it.isLockScreenAlbum })
+    }
+
+    @Test
+    fun cropMarginsBackwardCompatibilityAndRoundTrip() {
+        val doc = BackupDocument(
+            appVersion = "1.3.9",
+            exportedAtEpochMs = 1_766_350_000_000L,
+            kind = BackupKind.FULL,
+            settings = BackupSettings.fromAppSettings(
+                AppSettings(
+                    globalFraming = FramingConfig(
+                        fitMode = FitMode.CROP,
+                        cropLeft = 0.12f,
+                        cropTop = 0.08f,
+                        cropRight = 0.18f,
+                        cropBottom = 0.05f,
+                    )
+                )
+            ),
+            albums = listOf(
+                BackupAlbum(
+                    name = "Cropped Album",
+                    isActive = true,
+                    framingOverride = FramingConfig(
+                        cropLeft = 0.05f,
+                        cropTop = 0.15f,
+                        cropRight = 0.10f,
+                        cropBottom = 0.20f,
+                    ),
+                    mediaOverrides = listOf(
+                        BackupMediaOverride(
+                            documentUri = "content://provider/document/primary%3APictures%2Fphoto.jpg",
+                            displayName = "photo.jpg",
+                            mediaType = MediaType.PHOTO,
+                            sizeBytes = 420_000L,
+                            relativePathHint = "pictures/photo.jpg",
+                            framingOverride = FramingConfig(
+                                cropLeft = 0.22f,
+                                cropTop = 0.11f,
+                                cropRight = 0.09f,
+                                cropBottom = 0.31f,
+                            ),
+                        )
+                    ),
+                )
+            ),
+        )
+
+        // 1. Round-trip preserves all 4 crop margins at global, album, and media levels
+        val encoded = BackupSerializer.encode(doc)
+        val decoded = BackupSerializer.decode(encoded).getOrThrow()
+
+        val globalFraming = requireNotNull(decoded.settings).globalFraming
+        assertEquals(0.12f, globalFraming.cropLeft, 1e-6f)
+        assertEquals(0.08f, globalFraming.cropTop, 1e-6f)
+        assertEquals(0.18f, globalFraming.cropRight, 1e-6f)
+        assertEquals(0.05f, globalFraming.cropBottom, 1e-6f)
+
+        val albumFraming = requireNotNull(decoded.albums.first().framingOverride)
+        assertEquals(0.05f, albumFraming.cropLeft, 1e-6f)
+        assertEquals(0.15f, albumFraming.cropTop, 1e-6f)
+        assertEquals(0.10f, albumFraming.cropRight, 1e-6f)
+        assertEquals(0.20f, albumFraming.cropBottom, 1e-6f)
+
+        val mediaFraming = requireNotNull(decoded.albums.first().mediaOverrides.first().framingOverride)
+        assertEquals(0.22f, mediaFraming.cropLeft, 1e-6f)
+        assertEquals(0.11f, mediaFraming.cropTop, 1e-6f)
+        assertEquals(0.09f, mediaFraming.cropRight, 1e-6f)
+        assertEquals(0.31f, mediaFraming.cropBottom, 1e-6f)
+
+        // 2. Legacy JSON without any crop fields decodes cleanly with 0f defaults
+        var legacyJson = encoded
+        listOf("cropLeft", "cropTop", "cropRight", "cropBottom").forEach { key ->
+            legacyJson = legacyJson
+                .replace(Regex(""",\s*"$key"\s*:\s*[0-9.eE+-]+"""), "")
+                .replace(Regex(""""$key"\s*:\s*[0-9.eE+-]+\s*,\s*"""), "")
+                .replace(Regex(""""$key"\s*:\s*[0-9.eE+-]+"""), "")
+            assertTrue(!legacyJson.contains(key))
+        }
+
+        val decodedLegacy = BackupSerializer.decode(legacyJson).getOrThrow()
+        val legacyGlobal = requireNotNull(decodedLegacy.settings).globalFraming
+        assertEquals(0f, legacyGlobal.cropLeft, 1e-6f)
+        assertEquals(0f, legacyGlobal.cropTop, 1e-6f)
+        assertEquals(0f, legacyGlobal.cropRight, 1e-6f)
+        assertEquals(0f, legacyGlobal.cropBottom, 1e-6f)
+
+        val legacyMedia = requireNotNull(decodedLegacy.albums.first().mediaOverrides.first().framingOverride)
+        assertEquals(0f, legacyMedia.cropLeft, 1e-6f)
+        assertEquals(0f, legacyMedia.cropTop, 1e-6f)
+        assertEquals(0f, legacyMedia.cropRight, 1e-6f)
+        assertEquals(0f, legacyMedia.cropBottom, 1e-6f)
+    }
+
+    @Test
+    fun favoritesBackwardCompatibilityAndRoundTrip() {
+        val doc = BackupDocument(
+            appVersion = "1.4.0",
+            exportedAtEpochMs = 1_766_350_000_000L,
+            kind = BackupKind.FULL,
+            settings = BackupSettings.fromAppSettings(
+                AppSettings(favoriteWeight = 4)
+            ),
+            albums = listOf(
+                BackupAlbum(
+                    name = "Favorites Album",
+                    isActive = true,
+                    mediaOverrides = listOf(
+                        // Favorite media with NO framing/filter visual override
+                        BackupMediaOverride(
+                            documentUri = "content://provider/document/primary%3APictures%2Fstar.jpg",
+                            displayName = "star.jpg",
+                            mediaType = MediaType.PHOTO,
+                            sizeBytes = 250_000L,
+                            relativePathHint = "pictures/star.jpg",
+                            framingOverride = null,
+                            filterOverride = null,
+                            isFavorite = true,
+                        ),
+                    ),
+                )
+            ),
+        )
+
+        // 1. Round-trip preserves favoriteWeight = 4 and favorite-only media override
+        val encoded = BackupSerializer.encode(doc)
+        val decoded = BackupSerializer.decode(encoded).getOrThrow()
+        val decodedSettings = requireNotNull(decoded.settings)
+        assertEquals(4, decodedSettings.favoriteWeight)
+        assertEquals(4, decodedSettings.toAppSettings().favoriteWeight)
+        val decodedOverride = decoded.albums.first().mediaOverrides.first()
+        assertEquals(true, decodedOverride.isFavorite)
+        assertEquals(null, decodedOverride.framingOverride)
+        assertEquals(null, decodedOverride.filterOverride)
+
+        // 2. Legacy JSON without favoriteWeight / isFavorite decodes cleanly to defaults
+        val legacyJson = encoded
+            .replace(Regex(""",\s*"favoriteWeight"\s*:\s*\d+"""), "")
+            .replace(Regex(""""favoriteWeight"\s*:\s*\d+\s*,\s*"""), "")
+            .replace(Regex(""",\s*"isFavorite"\s*:\s*(true|false)"""), "")
+            .replace(Regex(""""isFavorite"\s*:\s*(true|false)\s*,\s*"""), "")
+        assertTrue(!legacyJson.contains("favoriteWeight"))
+        assertTrue(!legacyJson.contains("isFavorite"))
+
+        val decodedLegacy = BackupSerializer.decode(legacyJson).getOrThrow()
+        val legacySettings = requireNotNull(decodedLegacy.settings)
+        assertEquals(DEFAULT_FAVORITE_WEIGHT, legacySettings.favoriteWeight)
+        assertEquals(DEFAULT_FAVORITE_WEIGHT, legacySettings.toAppSettings().favoriteWeight)
+        assertEquals(false, decodedLegacy.albums.first().mediaOverrides.first().isFavorite)
     }
 }

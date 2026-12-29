@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,12 +34,15 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -67,8 +71,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
 import androidx.media3.common.util.UnstableApi
 import io.github.ultimatewallpapers.R
 import io.github.ultimatewallpapers.data.db.MediaItemEntity
@@ -205,9 +216,19 @@ fun MediaThumbnailBox(
     }
 }
 
+private val FullscreenPopupPositionProvider = object : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset = IntOffset.Zero
+}
+
 /**
- * In-window Peek overlay rendered directly over the current screen/sheet (without opening a new
- * Dialog window that would cancel the ongoing touch stream).
+ * Full-screen non-focusable Popup Peek overlay rendered over the entire window (even over a
+ * half-expanded ModalBottomSheet) without stealing touch focus or cancelling the ongoing
+ * pointerInput stream of holdToPeekGesture.
  * - Photos show a crisp high-res image.
  * - Videos start playing immediately (muted) while the finger is held down, and stop on release.
  */
@@ -220,93 +241,103 @@ fun LivePeekOverlay(
     val context = LocalContext.current
     val appContext = context.applicationContext
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.72f))
-            .padding(24.dp),
-        contentAlignment = Alignment.Center,
+    Popup(
+        popupPositionProvider = FullscreenPopupPositionProvider,
+        properties = PopupProperties(
+            focusable = false,
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false,
+            clippingEnabled = false,
+        ),
     ) {
-        Card(
-            shape = RoundedCornerShape(20.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            ),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-            modifier = Modifier.fillMaxWidth(),
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.72f))
+                .padding(24.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = media.displayName,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(
-                            if (media.mediaType == MediaType.VIDEO) {
-                                R.string.media_peek_video_label
-                            } else {
-                                R.string.media_type_photo
-                            },
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = media.displayName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(
+                                if (media.mediaType == MediaType.VIDEO) {
+                                    R.string.media_peek_video_label
+                                } else {
+                                    R.string.media_type_photo
+                                },
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 220.dp, max = 440.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color.Black),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when (media.mediaType) {
-                        MediaType.PHOTO -> {
-                            var largeThumb by remember(media.id) { mutableStateOf<ImageBitmap?>(null) }
-                            var loading by remember(media.id) { mutableStateOf(true) }
-                            LaunchedEffect(media.id) {
-                                loading = true
-                                largeThumb = MediaThumbnailCache.loadLarge(appContext, media)
-                                loading = false
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 220.dp, max = 440.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.Black),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        when (media.mediaType) {
+                            MediaType.PHOTO -> {
+                                var largeThumb by remember(media.id) { mutableStateOf<ImageBitmap?>(null) }
+                                var loading by remember(media.id) { mutableStateOf(true) }
+                                LaunchedEffect(media.id) {
+                                    loading = true
+                                    largeThumb = MediaThumbnailCache.loadLarge(appContext, media)
+                                    loading = false
+                                }
+                                when {
+                                    loading -> CircularProgressIndicator()
+                                    largeThumb != null -> Image(
+                                        bitmap = largeThumb!!,
+                                        contentDescription = media.displayName,
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    else -> Text(stringResource(R.string.media_peek_unavailable), color = Color.White)
+                                }
                             }
-                            when {
-                                loading -> CircularProgressIndicator()
-                                largeThumb != null -> Image(
-                                    bitmap = largeThumb!!,
-                                    contentDescription = media.displayName,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                else -> Text(stringResource(R.string.media_peek_unavailable), color = Color.White)
-                            }
-                        }
 
-                        MediaType.VIDEO -> {
-                            PeekLiveVideoPlayer(media = media)
+                            MediaType.VIDEO -> {
+                                PeekLiveVideoPlayer(media = media)
+                            }
                         }
                     }
-                }
 
-                Text(
-                    text = stringResource(R.string.media_peek_release_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                    Text(
+                        text = stringResource(R.string.media_peek_release_hint),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -399,9 +430,10 @@ fun MediaPickerBottomSheet(
     selectedMediaId: Long?,
     onDismiss: () -> Unit,
     onPick: (MediaItemEntity) -> Unit,
+    onToggleFavorite: (Long) -> Unit = {},
 ) {
     var query by remember { mutableStateOf("") }
-    var filterMode by remember { mutableIntStateOf(0) } // 0=All, 1=Photos, 2=Videos, 3=Customized
+    var filterMode by remember { mutableIntStateOf(0) } // 0=All, 1=Photos, 2=Videos, 3=Customized, 4=Favorites
     var peekingItem by remember { mutableStateOf<MediaItemEntity?>(null) }
 
     val filtered = remember(mediaList, query, filterMode) {
@@ -411,6 +443,7 @@ fun MediaPickerBottomSheet(
                 1 -> item.mediaType == MediaType.PHOTO
                 2 -> item.mediaType == MediaType.VIDEO
                 3 -> item.framingOverrideJson != null || item.filterOverrideJson != null
+                4 -> item.isFavorite
                 else -> true
             }
             val matchesQuery = q.isEmpty() || item.displayName.lowercase(Locale.ROOT).contains(q)
@@ -455,16 +488,21 @@ fun MediaPickerBottomSheet(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(
-                        R.string.media_filter_all,
-                        R.string.media_filter_photos,
-                        R.string.media_filter_videos,
-                        R.string.media_filter_custom,
-                    ).forEachIndexed { idx, labelRes ->
+                val filterOptions = listOf(
+                    0 to R.string.media_filter_all,
+                    4 to R.string.media_filter_favorites,
+                    1 to R.string.media_filter_photos,
+                    2 to R.string.media_filter_videos,
+                    3 to R.string.media_filter_custom,
+                )
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    items(filterOptions, key = { it.first }) { (mode, labelRes) ->
                         FilterChip(
-                            selected = filterMode == idx,
-                            onClick = { filterMode = idx },
+                            selected = filterMode == mode,
+                            onClick = { filterMode = mode },
                             label = { Text(stringResource(labelRes)) },
                         )
                     }
@@ -496,56 +534,80 @@ fun MediaPickerBottomSheet(
                                     if (isSelected) MaterialTheme.colorScheme.primaryContainer
                                     else MaterialTheme.colorScheme.surfaceContainerLow
                                 )
-                                .holdToPeekGesture(
-                                    key = item.id,
-                                    onTap = { onPick(item) },
-                                    onPeekStart = { peekingItem = item },
-                                    onPeekEnd = {
-                                        if (peekingItem?.id == item.id) {
-                                            peekingItem = null
-                                        }
-                                    },
-                                )
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                .padding(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            MediaThumbnailBox(media = item, modifier = Modifier.size(48.dp))
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.displayName,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = rowTitleColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = stringResource(
-                                        if (item.mediaType == MediaType.VIDEO) {
-                                            R.string.media_type_video
-                                        } else {
-                                            R.string.media_type_photo
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .holdToPeekGesture(
+                                        key = item.id,
+                                        onTap = { onPick(item) },
+                                        onPeekStart = { peekingItem = item },
+                                        onPeekEnd = {
+                                            if (peekingItem?.id == item.id) {
+                                                peekingItem = null
+                                            }
                                         },
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = rowSubtitleColor,
-                                )
-                            }
-                            if (isCustom) {
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                                ) {
+                                    )
+                                    .padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                MediaThumbnailBox(media = item, modifier = Modifier.size(48.dp))
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = stringResource(R.string.media_badge_custom),
+                                        text = item.displayName,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = rowTitleColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            if (item.mediaType == MediaType.VIDEO) {
+                                                R.string.media_type_video
+                                            } else {
+                                                R.string.media_type_photo
+                                            },
+                                        ),
                                         style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        color = rowSubtitleColor,
                                     )
                                 }
+                                if (isCustom) {
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Surface(
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = MaterialTheme.colorScheme.secondaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.media_badge_custom),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            IconButton(
+                                onClick = { onToggleFavorite(item.id) },
+                                modifier = Modifier.size(40.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (item.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                                    contentDescription = stringResource(
+                                        if (item.isFavorite) R.string.cd_remove_favorite else R.string.cd_add_favorite,
+                                    ),
+                                    tint = if (item.isFavorite) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(20.dp),
+                                )
                             }
                         }
                     }

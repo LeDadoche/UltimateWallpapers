@@ -2,6 +2,7 @@
 package io.github.ultimatewallpapers.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,12 +16,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,6 +36,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,8 +66,24 @@ fun QueueBottomSheet(
     onPrevious: () -> Unit,
     onNext: () -> Unit,
     onReshuffleUpcoming: () -> Unit,
+    onToggleFavorite: (Long) -> Unit = {},
 ) {
     var peekingMedia by remember { mutableStateOf<MediaItemEntity?>(null) }
+    val listState = rememberLazyListState()
+    var didInitialScroll by remember { mutableStateOf(false) }
+
+    val hasCurrentItem = snapshot != null && snapshot.totalCount > 0 && snapshot.currentItem != null
+    LaunchedEffect(hasCurrentItem) {
+        if (!didInitialScroll && hasCurrentItem) {
+            val targetIndex = if (snapshot.previousItems.isNotEmpty()) {
+                snapshot.previousItems.size + 1
+            } else {
+                0
+            }
+            listState.scrollToItem(targetIndex)
+            didInitialScroll = true
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -130,6 +151,7 @@ fun QueueBottomSheet(
                     )
                 } else {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -155,6 +177,7 @@ fun QueueBottomSheet(
                                     onPeekEnd = {
                                         if (peekingMedia?.id == item.media.id) peekingMedia = null
                                     },
+                                    onToggleFavorite = { onToggleFavorite(item.media.id) },
                                 )
                             }
                         }
@@ -182,43 +205,75 @@ fun QueueBottomSheet(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .heightIn(min = 60.dp)
-                                            .holdToPeekGesture(
-                                                key = "cur_peek_${current.media.id}",
-                                                onTap = {},
-                                                onPeekStart = { peekingMedia = current.media },
-                                                onPeekEnd = {
-                                                    if (peekingMedia?.id == current.media.id) peekingMedia = null
-                                                },
-                                            )
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        MediaThumbnailBox(media = current.media, modifier = Modifier.size(48.dp))
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = current.media.displayName,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            val type = stringResource(
-                                                if (current.media.mediaType == MediaType.VIDEO) {
-                                                    R.string.media_type_video
+                                        Row(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .holdToPeekGesture(
+                                                    key = "cur_peek_${current.media.id}",
+                                                    onTap = {},
+                                                    onPeekStart = { peekingMedia = current.media },
+                                                    onPeekEnd = {
+                                                        if (peekingMedia?.id == current.media.id) peekingMedia = null
+                                                    },
+                                                )
+                                                .padding(vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            MediaThumbnailBox(media = current.media, modifier = Modifier.size(48.dp))
+                                            Spacer(modifier = Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = current.media.displayName,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                val type = stringResource(
+                                                    if (current.media.mediaType == MediaType.VIDEO) {
+                                                        R.string.media_type_video
+                                                    } else {
+                                                        R.string.media_type_photo
+                                                    },
+                                                )
+                                                Text(
+                                                    text = stringResource(
+                                                        R.string.queue_item_meta_current,
+                                                        current.position + 1,
+                                                        type,
+                                                    ),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                )
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = { onToggleFavorite(current.media.id) },
+                                            modifier = Modifier.size(36.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = if (current.media.isFavorite) {
+                                                    Icons.Filled.Star
                                                 } else {
-                                                    R.string.media_type_photo
+                                                    Icons.Outlined.StarBorder
                                                 },
-                                            )
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.queue_item_meta_current,
-                                                    current.position + 1,
-                                                    type,
+                                                contentDescription = stringResource(
+                                                    if (current.media.isFavorite) {
+                                                        R.string.cd_remove_favorite
+                                                    } else {
+                                                        R.string.cd_add_favorite
+                                                    },
                                                 ),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                tint = if (current.media.isFavorite) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                                },
+                                                modifier = Modifier.size(20.dp),
                                             )
                                         }
                                         IconButton(
@@ -269,6 +324,7 @@ fun QueueBottomSheet(
                                     onPeekEnd = {
                                         if (peekingMedia?.id == item.media.id) peekingMedia = null
                                     },
+                                    onToggleFavorite = { onToggleFavorite(item.media.id) },
                                 )
                             }
                         }
@@ -293,6 +349,7 @@ private fun QueueRow(
     onTap: () -> Unit,
     onPeekStart: () -> Unit,
     onPeekEnd: () -> Unit,
+    onToggleFavorite: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -300,47 +357,73 @@ private fun QueueRow(
             .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .holdToPeekGesture(
-                key = "q_${item.position}_${item.media.id}",
-                onTap = onTap,
-                onPeekStart = onPeekStart,
-                onPeekEnd = onPeekEnd,
-            )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MediaThumbnailBox(media = item.media, modifier = Modifier.size(44.dp))
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = item.media.displayName,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (isPrevious) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .holdToPeekGesture(
+                    key = "q_${item.position}_${item.media.id}",
+                    onTap = onTap,
+                    onPeekStart = onPeekStart,
+                    onPeekEnd = onPeekEnd,
+                )
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MediaThumbnailBox(media = item.media, modifier = Modifier.size(44.dp))
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.media.displayName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (isPrevious) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val type = stringResource(
+                    if (item.media.mediaType == MediaType.VIDEO) {
+                        R.string.media_type_video
+                    } else {
+                        R.string.media_type_photo
+                    },
+                )
+                Text(
+                    text = stringResource(R.string.queue_item_meta, item.position + 1, totalCount, type),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        IconButton(
+            onClick = onToggleFavorite,
+            modifier = Modifier.size(36.dp),
+        ) {
+            Icon(
+                imageVector = if (item.media.isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                contentDescription = stringResource(
+                    if (item.media.isFavorite) R.string.cd_remove_favorite else R.string.cd_add_favorite,
+                ),
+                tint = if (item.media.isFavorite) {
+                    MaterialTheme.colorScheme.primary
+                } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.onSurface
                 },
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val type = stringResource(
-                if (item.media.mediaType == MediaType.VIDEO) {
-                    R.string.media_type_video
-                } else {
-                    R.string.media_type_photo
-                },
-            )
-            Text(
-                text = stringResource(R.string.queue_item_meta, item.position + 1, totalCount, type),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
             )
         }
         Icon(
             Icons.Default.PlayArrow,
             contentDescription = stringResource(R.string.cd_show_wallpaper),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier
+                .size(20.dp)
+                .clickable(onClick = onTap),
         )
     }
 }

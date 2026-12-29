@@ -79,6 +79,7 @@ data class MediaItemEntity(
     val lastModified: Long = 0L,
     val framingOverrideJson: String? = null,
     val filterOverrideJson: String? = null,
+    val isFavorite: Boolean = false,
 )
 
 @Entity(
@@ -181,6 +182,7 @@ data class PendingMediaOverrideEntity(
     val relativePathHint: String? = null,
     val framingOverrideJson: String? = null,
     val filterOverrideJson: String? = null,
+    val isFavorite: Boolean = false,
 )
 
 data class AlbumSummary(

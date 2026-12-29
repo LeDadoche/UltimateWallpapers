@@ -91,12 +91,14 @@
     <string name="albums_new_button">New album</string>
     <string name="albums_chip_label">%1$s (%2$d)</string>
     <string name="cd_active_album">Active album</string>
+    <string name="cd_lockscreen_album">Lock screen album</string>
     <string name="albums_stats_summary">%1$d photos · %2$d videos · %3$d sources</string>
     <string name="cd_export_album">Export this album</string>
     <string name="cd_rename_album">Rename album</string>
     <string name="cd_delete_album">Delete album</string>
     <string name="albums_activate_button">Set as active wallpaper album</string>
     <string name="albums_active_badge">Active wallpaper album</string>
+    <string name="albums_lockscreen_badge">Lock screen</string>
     <string name="albums_add_folder">Folder</string>
     <string name="albums_add_files">Files</string>
     <string name="albums_refresh_button">Refresh folders now</string>
@@ -145,6 +147,19 @@
     <string name="settings_long_video_cut">When the timer ends: switch immediately</string>
     <string name="settings_lockscreen_video_title">Video on lock screen</string>
     <string name="settings_lockscreen_video_desc">Keep playing while the lock screen is on (timer remains paused)</string>
+    <string name="settings_lockscreen_album_title">Lock screen album</string>
+    <string name="settings_lockscreen_album_desc">Use a separate album on the lock screen. An album with a single item stays fixed without automatic system zoom.</string>
+    <string name="settings_lockscreen_album_same_as_home">Same as home</string>
+    <string name="settings_lockscreen_album_empty_hint">This album has no media yet. The home wallpaper stays visible until media are added.</string>
+    <string name="settings_lockscreen_rotation_title">Lock screen change</string>
+    <string name="settings_lockscreen_rotation_on_lock">On each lock</string>
+    <string name="settings_lockscreen_rotation_follow_timer">Follow timer</string>
+    <string name="settings_lockscreen_rotation_fixed">Fixed (manual)</string>
+    <string name="settings_reshuffle_on_restart_title">Shuffle queue on service restart</string>
+    <string name="settings_reshuffle_on_restart_desc">Reshuffles upcoming wallpapers after a reboot or service restart without interrupting the current one.</string>
+    <string name="settings_favorite_frequency_title">Favorite frequency</string>
+    <string name="settings_favorite_frequency_desc">Favorites can appear multiple times per cycle without ever appearing back-to-back.</string>
+    <string name="settings_favorite_weight_chip">×%1$d</string>
 
     <string name="settings_gestures_title">Home screen gestures</string>
     <string name="settings_gesture_single_tap_title">Single tap (video): pause / resume</string>
@@ -258,9 +273,21 @@
     <string name="framing_action_collapse">Collapse</string>
 
     <string name="framing_tab_framing">Framing</string>
+    <string name="framing_tab_crop">Crop</string>
     <string name="framing_tab_backdrop">Backdrop</string>
     <string name="framing_tab_filters">Filters</string>
     <string name="framing_tab_transitions">Transitions</string>
+
+    <string name="crop_action_reset">Reset crop</string>
+    <string name="crop_preview_with_effects">Preview with effects</string>
+    <string name="crop_edge_top">Top</string>
+    <string name="crop_edge_bottom">Bottom</string>
+    <string name="crop_edge_left">Left</string>
+    <string name="crop_edge_right">Right</string>
+    <string name="crop_edge_value">%1$s · %2$d%%</string>
+    <string name="cd_crop_decrease">Decrease %1$s crop by 1%%</string>
+    <string name="cd_crop_increase">Increase %1$s crop by 1%%</string>
+    <string name="crop_drag_hint">Drag the corners or edges to crop</string>
 
     <string name="framing_save_confirmed">Saved!</string>
     <string name="framing_save_changes">Save changes</string>
@@ -334,6 +361,9 @@
     <string name="backdrop_color_amber">Amber</string>
     <string name="framing_preview_empty">No media\nin album</string>
     <string name="backdrop_hex_label">Color code (#RRGGBB)</string>
+    <string name="backdrop_eyedropper_cd">Pick color from preview</string>
+    <string name="backdrop_eyedropper_hint">Touch or drag on the preview to pick a color.</string>
+    <string name="backdrop_eyedropper_cancel">Cancel picker</string>
     <string name="backdrop_channel_red">Red (R)</string>
     <string name="backdrop_channel_green">Green (G)</string>
     <string name="backdrop_channel_blue">Blue (B)</string>
@@ -372,8 +402,11 @@
     <string name="media_picker_hint">Tap to customize · Press and hold to preview</string>
     <string name="media_picker_search_placeholder">Search by file name…</string>
     <string name="media_filter_all">All</string>
+    <string name="media_filter_favorites">Favorites</string>
     <string name="media_filter_photos">Photos</string>
     <string name="media_filter_videos">Videos</string>
     <string name="media_filter_custom">Custom</string>
     <string name="media_badge_custom">Custom</string>
+    <string name="cd_add_favorite">Add to favorites</string>
+    <string name="cd_remove_favorite">Remove from favorites</string>
 </resources>

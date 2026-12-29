@@ -25,16 +25,80 @@ data class SnapFeedback(
     val snappedRotation: Boolean = false,
 )
 
+data class SanitizedCrop(
+    val left: Float = 0f,
+    val top: Float = 0f,
+    val right: Float = 0f,
+    val bottom: Float = 0f,
+) {
+    val widthFraction: Float get() = (1f - left - right).coerceAtLeast(FramingBoundsMath.MIN_CROP_SPAN)
+    val heightFraction: Float get() = (1f - top - bottom).coerceAtLeast(FramingBoundsMath.MIN_CROP_SPAN)
+    val hasCrop: Boolean get() = left > 0.0001f || top > 0.0001f || right > 0.0001f || bottom > 0.0001f
+}
+
+data class QuadCropRect(
+    val uMin: Float = 0f,
+    val vMin: Float = 0f,
+    val uMax: Float = 1f,
+    val vMax: Float = 1f,
+)
+
 /**
  * Shared isotropic geometry helpers for both WallpaperGlRenderer and the live Preview editor:
  * - Mode Restreint (constrainToBounds = true): prevents dragging media past its own edges or outside screen bounds.
  * - Magnetic Snapping: gently snaps near center (X=0, Y=0), neutral zoom (1.0x), and cardinal angles (0/±90/180°).
+ * - Non-destructive GPU crop: sanitizes margins (0..0.90f, min 10% kept) and computes exact cropped aspect & quad UVs.
  */
 object FramingBoundsMath {
+    const val MAX_CROP_MARGIN = 0.90f
+    const val MIN_CROP_SPAN = 0.10f
+
     private const val SNAP_OFFSET_THRESHOLD = 0.032f
     private const val SNAP_ZOOM_THRESHOLD = 0.03f
     private const val SNAP_ROTATION_THRESHOLD = 4.0f
     private val CARDINAL_ANGLES = floatArrayOf(-180f, -90f, 0f, 90f, 180f)
+
+    fun sanitizeCrop(framing: FramingConfig): SanitizedCrop {
+        val cL = framing.cropLeft.coerceIn(0f, MAX_CROP_MARGIN)
+        val cR = framing.cropRight.coerceIn(0f, (MAX_CROP_MARGIN - cL).coerceAtLeast(0f))
+        val cT = framing.cropTop.coerceIn(0f, MAX_CROP_MARGIN)
+        val cB = framing.cropBottom.coerceIn(0f, (MAX_CROP_MARGIN - cT).coerceAtLeast(0f))
+        return SanitizedCrop(left = cL, top = cT, right = cR, bottom = cB)
+    }
+
+    /**
+     * Returns the effective aspect ratio (width / height) of the media AFTER applying non-destructive
+     * crop margins, safely clamped so at least 10% of both width and height are preserved.
+     */
+    fun effectiveCroppedAspect(
+        framing: FramingConfig,
+        logicalMediaWidth: Int,
+        logicalMediaHeight: Int,
+    ): Float {
+        val crop = sanitizeCrop(framing)
+        val effW = logicalMediaWidth.coerceAtLeast(1).toFloat() * crop.widthFraction
+        val effH = logicalMediaHeight.coerceAtLeast(1).toFloat() * crop.heightFraction
+        return (effW / effH).coerceAtLeast(1e-4f)
+    }
+
+    /**
+     * Maps visual crop margins (Left/Top/Right/Bottom in user-perceived upright orientation) into
+     * unrotated quad UV bounds (x: 0..1 left->right, y: 0..1 bottom->top) accounting for video
+     * [unappliedRotationDegrees] (0 / 90 / 180 / 270° clockwise).
+     */
+    fun computeQuadCropRect(
+        framing: FramingConfig,
+        unappliedRotationDegrees: Int = 0,
+    ): QuadCropRect {
+        val c = sanitizeCrop(framing)
+        val rot = ((unappliedRotationDegrees % 360) + 360) % 360
+        return when (rot) {
+            90 -> QuadCropRect(uMin = c.top, vMin = c.left, uMax = 1f - c.bottom, vMax = 1f - c.right)
+            180 -> QuadCropRect(uMin = c.right, vMin = c.top, uMax = 1f - c.left, vMax = 1f - c.bottom)
+            270 -> QuadCropRect(uMin = c.bottom, vMin = c.right, uMax = 1f - c.top, vMax = 1f - c.left)
+            else -> QuadCropRect(uMin = c.left, vMin = c.bottom, uMax = 1f - c.right, vMax = 1f - c.top)
+        }
+    }
 
     /**
      * Computes the isotropic base half-extents (in logical media axes, BEFORE user rotation)
@@ -52,7 +116,7 @@ object FramingBoundsMath {
         logicalMediaHeight: Int,
     ): BaseHalfExtents {
         val surfaceAspect = surfaceWidth.coerceAtLeast(1).toFloat() / surfaceHeight.coerceAtLeast(1).toFloat()
-        val mediaAspect = logicalMediaWidth.coerceAtLeast(1).toFloat() / logicalMediaHeight.coerceAtLeast(1).toFloat()
+        val mediaAspect = effectiveCroppedAspect(framing, logicalMediaWidth, logicalMediaHeight)
 
         val rad = Math.toRadians(framing.rotationDegrees.toDouble())
         val cosA = abs(cos(rad)).toFloat()

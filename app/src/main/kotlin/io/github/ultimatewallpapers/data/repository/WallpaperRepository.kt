@@ -30,9 +30,12 @@ import io.github.ultimatewallpapers.data.model.ConfigOrigin
 import io.github.ultimatewallpapers.data.model.EffectiveVisualConfig
 import io.github.ultimatewallpapers.data.model.FilterConfig
 import io.github.ultimatewallpapers.data.model.FramingConfig
+import io.github.ultimatewallpapers.data.model.MAX_FAVORITE_WEIGHT
+import io.github.ultimatewallpapers.data.model.MIN_FAVORITE_WEIGHT
 import io.github.ultimatewallpapers.data.model.MediaType
 import io.github.ultimatewallpapers.data.model.SourceType
 import io.github.ultimatewallpapers.data.model.SyncResult
+import io.github.ultimatewallpapers.data.prefs.LockScreenPlaybackCursor
 import io.github.ultimatewallpapers.data.prefs.SettingsRepository
 import io.github.ultimatewallpapers.data.saf.SafFolderScanner
 import io.github.ultimatewallpapers.wallpaper.WallpaperCommand
@@ -63,6 +66,7 @@ data class MediaOverrideBackup(
     val documentUri: String,
     val framingOverrideJson: String?,
     val filterOverrideJson: String?,
+    val isFavorite: Boolean = false,
 )
 
 sealed interface DeletedBackup {
@@ -268,12 +272,17 @@ class WallpaperRepository(
             val album = albumDao.getAlbumById(albumId)
             val sources = sourceDao.getSources(albumId)
             val overrides = mediaDao.getAllForAlbum(albumId)
-                .filter { it.framingOverrideJson != null || it.filterOverrideJson != null }
-                .map { MediaOverrideBackup(it.documentUri, it.framingOverrideJson, it.filterOverrideJson) }
+                .filter { it.framingOverrideJson != null || it.filterOverrideJson != null || it.isFavorite }
+                .map { MediaOverrideBackup(it.documentUri, it.framingOverrideJson, it.filterOverrideJson, it.isFavorite) }
             val backup = album?.let { DeletedBackup.DeletedAlbum(it, sources, overrides) }
 
             val wasActive = album?.isActive == true
+            val wasLockScreenAlbum = settingsFlow.first().lockScreenAlbumId == albumId
             albumDao.deleteAlbum(albumId)
+
+            if (wasLockScreenAlbum) {
+                settingsRepository.setLockScreenAlbumId(null)
+            }
 
             val active = ensureDefaultAlbum()
             if (wasActive) {
@@ -286,6 +295,8 @@ class WallpaperRepository(
                         currentQueuePosition = 0,
                     )
                 )
+                commandBus.send(WallpaperCommand.ReloadActiveAlbum)
+            } else if (wasLockScreenAlbum) {
                 commandBus.send(WallpaperCommand.ReloadActiveAlbum)
             }
             active to backup
@@ -362,6 +373,7 @@ class WallpaperRepository(
     private suspend fun restoreMediaOverrides(albumId: Long, overrides: List<MediaOverrideBackup>) {
         if (overrides.isEmpty()) return
         val byUri = mediaDao.getAllForAlbum(albumId).associateBy { it.documentUri }
+        var restoredAnyFavorite = false
         for (ov in overrides) {
             val media = byUri[ov.documentUri] ?: continue
             if (ov.framingOverrideJson != null) {
@@ -369,6 +381,15 @@ class WallpaperRepository(
             }
             if (ov.filterOverrideJson != null) {
                 mediaDao.updateFilterOverride(media.id, ov.filterOverrideJson)
+            }
+            if (ov.isFavorite) {
+                mediaDao.setFavorite(media.id, true)
+                restoredAnyFavorite = true
+            }
+        }
+        if (restoredAnyFavorite) {
+            playbackMutex.withLock {
+                rebalanceFavoritesInUpcomingTailLocked(albumId, settingsFlow.first())
             }
         }
     }
@@ -485,7 +506,7 @@ class WallpaperRepository(
 
     suspend fun buildFullBackupDocument(): BackupDocument = withContext(Dispatchers.IO) {
         val currentSettings = settingsFlow.first()
-        val allAlbums = albumDao.getAllAlbums().map { buildBackupAlbum(it) }
+        val allAlbums = albumDao.getAllAlbums().map { buildBackupAlbum(it, currentSettings.lockScreenAlbumId) }
         BackupDocument(
             format = BackupDocument.BACKUP_FORMAT_ID,
             schemaVersion = BackupDocument.CURRENT_SCHEMA_VERSION,
@@ -499,6 +520,7 @@ class WallpaperRepository(
 
     suspend fun buildSingleAlbumBackupDocument(albumId: Long): BackupDocument? = withContext(Dispatchers.IO) {
         val album = albumDao.getAlbumById(albumId) ?: return@withContext null
+        val currentSettings = settingsFlow.first()
         BackupDocument(
             format = BackupDocument.BACKUP_FORMAT_ID,
             schemaVersion = BackupDocument.CURRENT_SCHEMA_VERSION,
@@ -506,11 +528,11 @@ class WallpaperRepository(
             exportedAtEpochMs = System.currentTimeMillis(),
             kind = BackupKind.ALBUM,
             settings = null,
-            albums = listOf(buildBackupAlbum(album)),
+            albums = listOf(buildBackupAlbum(album, currentSettings.lockScreenAlbumId)),
         )
     }
 
-    private suspend fun buildBackupAlbum(album: AlbumEntity): BackupAlbum {
+    private suspend fun buildBackupAlbum(album: AlbumEntity, lockScreenAlbumId: Long?): BackupAlbum {
         val sources = sourceDao.getSources(album.id).map { src ->
             BackupAlbumSource(
                 uri = src.uri,
@@ -528,7 +550,7 @@ class WallpaperRepository(
             val filters = pending.filterOverrideJson?.let {
                 runCatching { json.decodeFromString<FilterConfig>(it) }.getOrNull()
             }
-            if (framing != null || filters != null) {
+            if (framing != null || filters != null || pending.isFavorite) {
                 overridesByUri[pending.documentUri] = BackupMediaOverride(
                     documentUri = pending.documentUri,
                     displayName = pending.displayName,
@@ -538,19 +560,20 @@ class WallpaperRepository(
                         ?: BackupMediaMatcher.extractRelativePathHint(pending.documentUri),
                     framingOverride = framing,
                     filterOverride = filters,
+                    isFavorite = pending.isFavorite,
                 )
             }
         }
         // Live media overrides take priority over any older pending entry
         for (media in mediaDao.getAllForAlbum(album.id)) {
-            if (media.framingOverrideJson == null && media.filterOverrideJson == null) continue
+            if (media.framingOverrideJson == null && media.filterOverrideJson == null && !media.isFavorite) continue
             val framing = media.framingOverrideJson?.let {
                 runCatching { json.decodeFromString<FramingConfig>(it) }.getOrNull()
             }
             val filters = media.filterOverrideJson?.let {
                 runCatching { json.decodeFromString<FilterConfig>(it) }.getOrNull()
             }
-            if (framing != null || filters != null) {
+            if (framing != null || filters != null || media.isFavorite) {
                 overridesByUri[media.documentUri] = BackupMediaOverride(
                     documentUri = media.documentUri,
                     displayName = media.displayName,
@@ -559,6 +582,7 @@ class WallpaperRepository(
                     relativePathHint = BackupMediaMatcher.extractRelativePathHint(media.documentUri),
                     framingOverride = framing,
                     filterOverride = filters,
+                    isFavorite = media.isFavorite,
                 )
             }
         }
@@ -566,6 +590,7 @@ class WallpaperRepository(
         return BackupAlbum(
             name = album.name,
             isActive = album.isActive,
+            isLockScreenAlbum = album.id == lockScreenAlbumId,
             framingOverride = album.framingOverrideJson?.let {
                 runCatching { json.decodeFromString<FramingConfig>(it) }.getOrNull()
             },
@@ -623,6 +648,7 @@ class WallpaperRepository(
         var sourcesNeedingReauth = 0
         var primaryAlbumId: Long? = null
         var desiredActiveAlbumId: Long? = null
+        var desiredLockScreenAlbumId: Long? = null
 
         if (importAlbums && document.albums.isNotEmpty()) {
             if (mode == BackupImportMode.REPLACE_ALL) {
@@ -685,6 +711,9 @@ class WallpaperRepository(
                 if (backupAlbum.isActive && desiredActiveAlbumId == null) {
                     desiredActiveAlbumId = albumId
                 }
+                if (backupAlbum.isLockScreenAlbum && desiredLockScreenAlbumId == null) {
+                    desiredLockScreenAlbumId = albumId
+                }
 
                 for (src in backupAlbum.sources) {
                     if (sourceDao.findByUri(albumId, src.uri) == null) {
@@ -706,7 +735,7 @@ class WallpaperRepository(
                 val pendingEntries = backupAlbum.mediaOverrides.mapNotNull { ov ->
                     val ovFraming = ov.framingOverride?.let { json.encodeToString(it) }
                     val ovFilters = ov.filterOverride?.let { json.encodeToString(it) }
-                    if (ovFraming == null && ovFilters == null) return@mapNotNull null
+                    if (ovFraming == null && ovFilters == null && !ov.isFavorite) return@mapNotNull null
                     PendingMediaOverrideEntity(
                         albumId = albumId,
                         documentUri = ov.documentUri,
@@ -717,6 +746,7 @@ class WallpaperRepository(
                             ?: BackupMediaMatcher.extractRelativePathHint(ov.documentUri),
                         framingOverrideJson = ovFraming,
                         filterOverrideJson = ovFilters,
+                        isFavorite = ov.isFavorite,
                     )
                 }
 
@@ -737,6 +767,11 @@ class WallpaperRepository(
                 setActiveAlbum(desiredActiveAlbumId)
             } else {
                 ensureDefaultAlbum()
+            }
+            if (desiredLockScreenAlbumId != null) {
+                settingsRepository.setLockScreenAlbumId(desiredLockScreenAlbumId)
+            } else if (mode == BackupImportMode.REPLACE_ALL) {
+                settingsRepository.setLockScreenAlbumId(null)
             }
             commandBus.send(WallpaperCommand.ReloadActiveAlbum)
         }
@@ -774,8 +809,8 @@ class WallpaperRepository(
     suspend fun removeSourceWithBackup(source: AlbumSourceEntity): Pair<SyncResult, DeletedBackup.DeletedSource> =
         withContext(Dispatchers.IO) {
             val overrides = mediaDao.getAllForSource(source.id)
-                .filter { it.framingOverrideJson != null || it.filterOverrideJson != null }
-                .map { MediaOverrideBackup(it.documentUri, it.framingOverrideJson, it.filterOverrideJson) }
+                .filter { it.framingOverrideJson != null || it.filterOverrideJson != null || it.isFavorite }
+                .map { MediaOverrideBackup(it.documentUri, it.framingOverrideJson, it.filterOverrideJson, it.isFavorite) }
             val backup = DeletedBackup.DeletedSource(source = source, mediaOverrides = overrides)
 
             sourceDao.deleteSource(source.id)
@@ -855,6 +890,7 @@ class WallpaperRepository(
             }
 
             val insertedIds = ArrayList<Long>(toInsert.size)
+            val favoriteWeight = settingsFlow.first().favoriteWeight
             var appliedPendingOverrides = 0
             db.withTransaction {
                 if (toDeleteIds.isNotEmpty()) {
@@ -870,7 +906,12 @@ class WallpaperRepository(
                 }
 
                 appliedPendingOverrides = applyPendingOverridesLocked(albumId)
-                reconcileQueueAfterSyncLocked(albumId, insertedIds)
+                reconcileQueueAfterSyncLocked(
+                    albumId = albumId,
+                    insertedIds = insertedIds,
+                    favoriteWeight = favoriteWeight,
+                    rebalanceFavorites = appliedPendingOverrides > 0,
+                )
                 albumDao.updateLastSyncedAt(albumId, System.currentTimeMillis())
             }
 
@@ -936,6 +977,9 @@ class WallpaperRepository(
             if (rule.filterOverrideJson != null) {
                 mediaDao.updateFilterOverride(mediaId, rule.filterOverrideJson)
             }
+            if (rule.isFavorite) {
+                mediaDao.setFavorite(mediaId, true)
+            }
             consumedIds.add(pendingId)
         }
         if (consumedIds.isNotEmpty()) {
@@ -945,14 +989,28 @@ class WallpaperRepository(
     }
 
     /**
-     * Keeps the single-cursor shuffle queue densely indexed (0..N-1) with every media appearing
-     * exactly once, mixing newly added media into the upcoming unplayed tail.
+     * Keeps the single-cursor shuffle queue densely indexed (0..N-1), preserving favorite
+     * weighting and mixing newly added media into the upcoming unplayed tail.
      */
-    private suspend fun reconcileQueueAfterSyncLocked(albumId: Long, insertedIds: List<Long>) {
+    private suspend fun reconcileQueueAfterSyncLocked(
+        albumId: Long,
+        insertedIds: List<Long>,
+        favoriteWeight: Int,
+        rebalanceFavorites: Boolean = false,
+    ) {
         val allValidIds = mediaDao.getAllIdsForAlbum(albumId).toHashSet()
         if (allValidIds.isEmpty()) {
             shuffleDao.clearForAlbum(albumId)
             return
+        }
+
+        val favoriteIds = mediaDao.getFavoriteIdsForAlbum(albumId).toSet()
+        val hasFavorites = allValidIds.any { it in favoriteIds }
+        val hasNonFavorites = hasFavorites && allValidIds.any { it !in favoriteIds }
+        val effectiveWeight = if (allValidIds.size > 1 && hasFavorites && hasNonFavorites) {
+            favoriteWeight.coerceIn(MIN_FAVORITE_WEIGHT, MAX_FAVORITE_WEIGHT)
+        } else {
+            1
         }
 
         val state = playbackStateDao.getState()
@@ -960,7 +1018,11 @@ class WallpaperRepository(
             .filter { it.mediaId in allValidIds }
 
         if (existingQueue.isEmpty()) {
-            val freshOrder = ShuffleQueuePlanner.buildNonRepeatingCycle(allValidIds.toList())
+            val freshOrder = ShuffleQueuePlanner.buildNonRepeatingCycle(
+                allIds = allValidIds.toList(),
+                favoriteIds = favoriteIds,
+                favoriteWeight = favoriteWeight,
+            )
             val entries = freshOrder.mapIndexed { idx, mediaId ->
                 ShuffleEntryEntity(albumId = albumId, position = idx, mediaId = mediaId, played = false)
             }
@@ -982,12 +1044,32 @@ class WallpaperRepository(
 
         val playedPart = if (currentIdx >= 0) existingQueue.subList(0, currentIdx + 1) else emptyList()
         val unplayedPart = if (currentIdx + 1 < existingQueue.size) {
-            existingQueue.subList(currentIdx + 1, existingQueue.size).map { it.mediaId }
+            existingQueue.subList(currentIdx + 1, existingQueue.size).map { it.mediaId }.toMutableList()
         } else {
-            emptyList()
+            mutableListOf()
         }
 
-        val mixedTail = (unplayedPart + toMixIn).shuffled()
+        val expandedToMixIn = ArrayList<Long>(toMixIn.size)
+        for (id in toMixIn) {
+            val count = if (effectiveWeight > 1 && id in favoriteIds) effectiveWeight else 1
+            repeat(count) { expandedToMixIn.add(id) }
+        }
+        unplayedPart.addAll(expandedToMixIn)
+
+        if (rebalanceFavorites) {
+            rebalanceTailCountsInPlace(
+                allIds = allValidIds,
+                favoriteIds = favoriteIds,
+                effectiveWeight = effectiveWeight,
+                playedIds = playedPart.map { it.mediaId },
+                unplayedTail = unplayedPart,
+            )
+        }
+
+        val mixedTail = ShuffleQueuePlanner.spaceOutWithoutAdjacents(
+            items = unplayedPart.shuffled(),
+            precedingId = playedPart.lastOrNull()?.mediaId,
+        )
         val rebuilt = ArrayList<ShuffleEntryEntity>(playedPart.size + mixedTail.size)
         playedPart.forEachIndexed { idx, entry ->
             rebuilt.add(
@@ -1024,8 +1106,185 @@ class WallpaperRepository(
     }
 
     /**
+     * Toggles [MediaItemEntity.isFavorite] and adjusts the unplayed tail of the album's shuffle
+     * queue without ever interrupting or moving the currently playing media.
+     */
+    suspend fun toggleMediaFavorite(mediaId: Long): Boolean = withContext(Dispatchers.IO) {
+        playbackMutex.withLock {
+            val media = mediaDao.getById(mediaId) ?: return@withLock false
+            val newFavorite = !media.isFavorite
+            mediaDao.setFavorite(mediaId, newFavorite)
+            val currentSettings = settingsFlow.first()
+            rebalanceFavoritesInUpcomingTailLocked(media.albumId, currentSettings)
+            newFavorite
+        }
+    }
+
+    /**
+     * Persists [weight] in [SettingsRepository] and rebalances favorite occurrences in the
+     * unplayed tail of the active album (and dedicated lock screen album if configured).
+     */
+    suspend fun updateFavoriteWeight(weight: Int) = withContext(Dispatchers.IO) {
+        val clamped = weight.coerceIn(MIN_FAVORITE_WEIGHT, MAX_FAVORITE_WEIGHT)
+        settingsRepository.setFavoriteWeight(clamped)
+        playbackMutex.withLock {
+            val currentSettings = settingsFlow.first().copy(favoriteWeight = clamped)
+            val activeAlbumId = albumDao.getActiveAlbum()?.id
+            if (activeAlbumId != null) {
+                rebalanceFavoritesInUpcomingTailLocked(activeAlbumId, currentSettings)
+            }
+            val lockAlbumId = currentSettings.lockScreenAlbumId
+            if (lockAlbumId != null && lockAlbumId != activeAlbumId) {
+                rebalanceFavoritesInUpcomingTailLocked(lockAlbumId, currentSettings)
+            }
+        }
+    }
+
+    private suspend fun rebalanceFavoritesInUpcomingTailLocked(
+        albumId: Long,
+        settings: AppSettings,
+    ) {
+        val queue = shuffleDao.getAllForAlbum(albumId)
+        if (queue.isEmpty()) return
+
+        val allIds = mediaDao.getAllIdsForAlbum(albumId)
+        if (allIds.size <= 1) return
+
+        val favoriteIds = mediaDao.getFavoriteIdsForAlbum(albumId).toSet()
+        val hasFavorites = allIds.any { it in favoriteIds }
+        val hasNonFavorites = hasFavorites && allIds.any { it !in favoriteIds }
+        val effectiveWeight = if (hasFavorites && hasNonFavorites) {
+            settings.favoriteWeight.coerceIn(MIN_FAVORITE_WEIGHT, MAX_FAVORITE_WEIGHT)
+        } else {
+            1
+        }
+
+        val state = playbackStateDao.getState()
+        val currentPos = when {
+            state?.activeAlbumId == albumId -> resolveCursorLocked(albumId, queue, state)
+            settings.lockScreenAlbumId == albumId -> resolveLockScreenCursorLocked(
+                albumId,
+                queue,
+                settingsRepository.getLockScreenPlaybackCursor(),
+            )
+            else -> queue.indexOfLast { it.played }
+        }
+
+        val playedHead = if (currentPos >= 0) queue.subList(0, currentPos + 1) else emptyList()
+        val unplayedTail = if (currentPos + 1 < queue.size) {
+            queue.subList(currentPos + 1, queue.size).map { it.mediaId }.toMutableList()
+        } else {
+            mutableListOf()
+        }
+
+        val changed = rebalanceTailCountsInPlace(
+            allIds = allIds,
+            favoriteIds = favoriteIds,
+            effectiveWeight = effectiveWeight,
+            playedIds = playedHead.map { it.mediaId },
+            unplayedTail = unplayedTail,
+        )
+        if (!changed) return
+
+        val spacedTail = ShuffleQueuePlanner.spaceOutWithoutAdjacents(
+            items = unplayedTail,
+            precedingId = playedHead.lastOrNull()?.mediaId,
+        )
+
+        val rebuilt = ArrayList<ShuffleEntryEntity>(playedHead.size + spacedTail.size)
+        playedHead.forEachIndexed { idx, entry ->
+            rebuilt.add(
+                ShuffleEntryEntity(
+                    albumId = albumId,
+                    position = idx,
+                    mediaId = entry.mediaId,
+                    played = true,
+                )
+            )
+        }
+        spacedTail.forEachIndexed { offset, id ->
+            rebuilt.add(
+                ShuffleEntryEntity(
+                    albumId = albumId,
+                    position = playedHead.size + offset,
+                    mediaId = id,
+                    played = false,
+                )
+            )
+        }
+        shuffleDao.replaceQueue(albumId, rebuilt)
+    }
+
+    private fun rebalanceTailCountsInPlace(
+        allIds: Collection<Long>,
+        favoriteIds: Set<Long>,
+        effectiveWeight: Int,
+        playedIds: List<Long>,
+        unplayedTail: MutableList<Long>,
+    ): Boolean {
+        val playedCounts = HashMap<Long, Int>()
+        for (id in playedIds) {
+            playedCounts[id] = (playedCounts[id] ?: 0) + 1
+        }
+        val tailCounts = HashMap<Long, Int>()
+        for (id in unplayedTail) {
+            tailCounts[id] = (tailCounts[id] ?: 0) + 1
+        }
+
+        var changed = false
+        for (id in allIds) {
+            val targetTotal = if (effectiveWeight > 1 && id in favoriteIds) effectiveWeight else 1
+            val playedCount = playedCounts[id] ?: 0
+            val desiredUnplayed = (targetTotal - playedCount).coerceAtLeast(0)
+            val currentUnplayed = tailCounts[id] ?: 0
+
+            if (currentUnplayed < desiredUnplayed) {
+                val toAdd = desiredUnplayed - currentUnplayed
+                changed = true
+                // Insert new occurrences spaced across the remaining tail rather than bunched at the end
+                for (k in 0 until toAdd) {
+                    val insertPos = if (unplayedTail.isEmpty()) {
+                        0
+                    } else {
+                        val segment = (unplayedTail.size + 1).toFloat() / (toAdd + 1).toFloat()
+                        ((k + 1) * segment).toInt().coerceIn(0, unplayedTail.size)
+                    }
+                    unplayedTail.add(insertPos, id)
+                }
+            } else if (currentUnplayed > desiredUnplayed) {
+                var toRemove = currentUnplayed - desiredUnplayed
+                changed = true
+                // Remove excess occurrences from the back so earliest upcoming play is preserved
+                val iter = unplayedTail.listIterator(unplayedTail.size)
+                while (iter.hasPrevious() && toRemove > 0) {
+                    if (iter.previous() == id) {
+                        iter.remove()
+                        toRemove--
+                    }
+                }
+            }
+        }
+        return changed
+    }
+
+    private suspend fun buildWeightedCycleLocked(
+        albumId: Long,
+        allIds: List<Long>,
+        recentMediaIds: List<Long> = emptyList(),
+    ): List<Long> {
+        val favoriteIds = mediaDao.getFavoriteIdsForAlbum(albumId).toSet()
+        val favoriteWeight = settingsFlow.first().favoriteWeight
+        return ShuffleQueuePlanner.buildNonRepeatingCycle(
+            allIds = allIds,
+            recentMediaIds = recentMediaIds,
+            favoriteIds = favoriteIds,
+            favoriteWeight = favoriteWeight,
+        )
+    }
+
+    /**
      * Refreshes the random order of upcoming unplayed media on app restart while strictly
-     * preserving the 1-pass-per-media cycle (already shown items are never repeated early).
+     * preserving already shown items and favorite weighting.
      */
     suspend fun reshuffleUpcomingActiveAlbum(forceFullCycle: Boolean = false) = withContext(Dispatchers.IO) {
         playbackMutex.withLock {
@@ -1037,11 +1296,16 @@ class WallpaperRepository(
             val currentMediaId = if (state?.activeAlbumId == activeAlbum.id) state.currentMediaId else null
 
             if (forceFullCycle) {
-                val others = allIds.filter { it != currentMediaId }.shuffled()
+                val weightedCycle = buildWeightedCycleLocked(activeAlbum.id, allIds).toMutableList()
                 val newOrder = if (currentMediaId != null && currentMediaId in allIds) {
-                    listOf(currentMediaId) + others
+                    val idx = weightedCycle.indexOf(currentMediaId)
+                    if (idx >= 0) weightedCycle.removeAt(idx)
+                    listOf(currentMediaId) + ShuffleQueuePlanner.spaceOutWithoutAdjacents(
+                        items = weightedCycle,
+                        precedingId = currentMediaId,
+                    )
                 } else {
-                    others
+                    weightedCycle
                 }
                 val entries = newOrder.mapIndexed { idx, id ->
                     ShuffleEntryEntity(
@@ -1091,7 +1355,7 @@ class WallpaperRepository(
             if (queue.isEmpty()) {
                 val allIds = mediaDao.getAllIdsForAlbum(activeAlbum.id)
                 if (allIds.isEmpty()) return@withLock QueueSnapshot(activeAlbum.id, 0, 0, emptyList(), null, emptyList())
-                val fresh = ShuffleQueuePlanner.buildNonRepeatingCycle(allIds)
+                val fresh = buildWeightedCycleLocked(activeAlbum.id, allIds)
                 val entries = fresh.mapIndexed { idx, id ->
                     ShuffleEntryEntity(activeAlbum.id, idx, id, played = idx == 0)
                 }
@@ -1185,7 +1449,7 @@ class WallpaperRepository(
                 val recentIds = queue.takeLast(5).reversed().map { it.mediaId }
                 val allIds = mediaDao.getAllIdsForAlbum(activeAlbum.id)
                 if (allIds.isEmpty()) return@withLock null
-                val newOrder = ShuffleQueuePlanner.buildNonRepeatingCycle(allIds, recentMediaIds = recentIds)
+                val newOrder = buildWeightedCycleLocked(activeAlbum.id, allIds, recentMediaIds = recentIds)
                 val newEntries = newOrder.mapIndexed { idx, id ->
                     ShuffleEntryEntity(albumId = activeAlbum.id, position = idx, mediaId = id, played = idx == 0)
                 }
@@ -1275,7 +1539,7 @@ class WallpaperRepository(
         val allIds = mediaDao.getAllIdsForAlbum(albumId)
         if (allIds.isEmpty()) return emptyList()
 
-        val order = ShuffleQueuePlanner.buildNonRepeatingCycle(allIds, recentMediaIds = recentIds)
+        val order = buildWeightedCycleLocked(albumId, allIds, recentMediaIds = recentIds)
         val entries = order.mapIndexed { idx, id ->
             ShuffleEntryEntity(albumId = albumId, position = idx, mediaId = id, played = false)
         }
@@ -1296,6 +1560,98 @@ class WallpaperRepository(
             }
             if (state.currentMediaId != null) {
                 val found = queue.indexOfFirst { it.mediaId == state.currentMediaId }
+                if (found >= 0) return found
+            }
+            return pos.coerceIn(0, queue.lastIndex)
+        }
+        return 0
+    }
+
+    suspend fun syncAlbumIfNeverScanned(albumId: Long) = withContext(Dispatchers.IO) {
+        val album = albumDao.getAlbumById(albumId) ?: return@withContext
+        if (album.lastSyncedAt == 0L) {
+            syncAlbum(albumId)
+        }
+    }
+
+    suspend fun getActiveAlbumId(): Long? = withContext(Dispatchers.IO) {
+        albumDao.getActiveAlbum()?.id
+    }
+
+    suspend fun getCurrentLockScreenMedia(lockAlbumId: Long): MediaItemEntity? = withContext(Dispatchers.IO) {
+        playbackMutex.withLock {
+            val queue = ensureQueueReadyLocked(lockAlbumId, recentIds = emptyList())
+            if (queue.isEmpty()) return@withLock null
+
+            val cursor = settingsRepository.getLockScreenPlaybackCursor()
+            val pos = resolveLockScreenCursorLocked(lockAlbumId, queue, cursor)
+            val entry = queue[pos]
+            val media = mediaDao.getById(entry.mediaId) ?: return@withLock null
+
+            if (cursor.mediaId != media.id || cursor.queuePosition != pos) {
+                shuffleDao.markPlayedUpTo(lockAlbumId, pos)
+                settingsRepository.saveLockScreenPlaybackCursor(lockAlbumId, pos, media.id)
+            }
+            media
+        }
+    }
+
+    suspend fun advanceLockScreenMedia(lockAlbumId: Long): MediaItemEntity? = withContext(Dispatchers.IO) {
+        playbackMutex.withLock {
+            var queue = ensureQueueReadyLocked(lockAlbumId, recentIds = emptyList())
+            if (queue.isEmpty()) return@withLock null
+
+            if (queue.size == 1) {
+                val single = mediaDao.getById(queue[0].mediaId) ?: return@withLock null
+                shuffleDao.markPlayedUpTo(lockAlbumId, 0)
+                settingsRepository.saveLockScreenPlaybackCursor(lockAlbumId, 0, single.id)
+                return@withLock single
+            }
+
+            val cursor = settingsRepository.getLockScreenPlaybackCursor()
+            val targetPos: Int
+            if (cursor.albumId != lockAlbumId || cursor.mediaId == null) {
+                targetPos = 0
+            } else {
+                val currentPos = resolveLockScreenCursorLocked(lockAlbumId, queue, cursor)
+                val nextPos = currentPos + 1
+                if (nextPos < queue.size) {
+                    targetPos = nextPos
+                } else {
+                    val recentIds = queue.takeLast(5).reversed().map { it.mediaId }
+                    val allIds = mediaDao.getAllIdsForAlbum(lockAlbumId)
+                    if (allIds.isEmpty()) return@withLock null
+                    val newOrder = buildWeightedCycleLocked(lockAlbumId, allIds, recentMediaIds = recentIds)
+                    val newEntries = newOrder.mapIndexed { idx, id ->
+                        ShuffleEntryEntity(albumId = lockAlbumId, position = idx, mediaId = id, played = idx == 0)
+                    }
+                    shuffleDao.replaceQueue(lockAlbumId, newEntries)
+                    queue = newEntries
+                    targetPos = 0
+                }
+            }
+
+            val targetEntry = queue[targetPos]
+            val media = mediaDao.getById(targetEntry.mediaId) ?: return@withLock null
+            shuffleDao.markPlayedUpTo(lockAlbumId, targetPos)
+            settingsRepository.saveLockScreenPlaybackCursor(lockAlbumId, targetPos, media.id)
+            media
+        }
+    }
+
+    private fun resolveLockScreenCursorLocked(
+        lockAlbumId: Long,
+        queue: List<ShuffleEntryEntity>,
+        cursor: LockScreenPlaybackCursor,
+    ): Int {
+        if (queue.isEmpty()) return 0
+        if (cursor.albumId == lockAlbumId) {
+            val pos = cursor.queuePosition
+            if (pos in queue.indices && (cursor.mediaId == null || queue[pos].mediaId == cursor.mediaId)) {
+                return pos
+            }
+            if (cursor.mediaId != null) {
+                val found = queue.indexOfFirst { it.mediaId == cursor.mediaId }
                 if (found >= 0) return found
             }
             return pos.coerceIn(0, queue.lastIndex)

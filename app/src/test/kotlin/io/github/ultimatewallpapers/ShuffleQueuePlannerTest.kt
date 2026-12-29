@@ -112,4 +112,108 @@ class ShuffleQueuePlannerTest {
         assertEquals(10L, updated[newPos])
         assertEquals(40L, updated[newPos + 1])
     }
+
+    @Test
+    fun weightedCycleCountsFavoritesAndNonFavoritesExactly() {
+        val ids = (1L..10L).toList()
+        val favorites = setOf(2L, 7L)
+
+        val cycle = ShuffleQueuePlanner.buildNonRepeatingCycle(
+            allIds = ids,
+            favoriteIds = favorites,
+            favoriteWeight = 3,
+            random = Random(77),
+        )
+
+        val counts = cycle.groupingBy { it }.eachCount()
+        assertEquals(2 * 3 + 8, cycle.size)
+        for (id in ids) {
+            val expected = if (id in favorites) 3 else 1
+            assertEquals("Unexpected count for media $id", expected, counts[id])
+        }
+    }
+
+    @Test
+    fun weightedCycleAvoidsAdjacentDuplicatesWhenMathematicallyPossible() {
+        // Tight case: 1 favorite (x3) + 2 non-favorites = 5 slots (maxFreq = 3 == (5 + 1) / 2)
+        val tightIds = listOf(1L, 2L, 3L)
+        repeat(40) { seed ->
+            val cycle = ShuffleQueuePlanner.buildNonRepeatingCycle(
+                allIds = tightIds,
+                favoriteIds = setOf(1L),
+                favoriteWeight = 3,
+                random = Random(seed),
+            )
+            assertEquals(5, cycle.size)
+            for (i in 1 until cycle.size) {
+                assertNotEquals("Adjacent duplicate at index $i for seed $seed: $cycle", cycle[i - 1], cycle[i])
+            }
+        }
+
+        // Larger album with weight 5 and recentMediaIds guard
+        val ids = (1L..20L).toList()
+        val favorites = setOf(1L, 5L, 12L)
+        repeat(40) { seed ->
+            val cycle = ShuffleQueuePlanner.buildNonRepeatingCycle(
+                allIds = ids,
+                recentMediaIds = listOf(1L, 2L, 3L),
+                favoriteIds = favorites,
+                favoriteWeight = 5,
+                random = Random(seed),
+            )
+            assertEquals(3 * 5 + 17, cycle.size)
+            assertNotEquals(1L, cycle.first())
+            for (i in 1 until cycle.size) {
+                assertNotEquals("Adjacent duplicate at index $i for seed $seed", cycle[i - 1], cycle[i])
+            }
+        }
+    }
+
+    @Test
+    fun weightedCycleKeepsSinglePassWhenAllMediaAreFavorites() {
+        val ids = (1L..8L).toList()
+        val cycle = ShuffleQueuePlanner.buildNonRepeatingCycle(
+            allIds = ids,
+            favoriteIds = ids.toSet(),
+            favoriteWeight = 5,
+            random = Random(99),
+        )
+
+        assertEquals(ids.size, cycle.size)
+        assertEquals(ids.toSet(), cycle.toSet())
+    }
+
+    @Test
+    fun reshuffleUpcomingTailAvoidsRepeatingCurrentAndAdjacentDuplicates() {
+        // Current media is 1L (a favorite with 2 more occurrences in tail)
+        val queue = listOf(9L, 1L /* current */, 1L, 2L, 1L, 3L, 4L, 5L)
+        repeat(40) { seed ->
+            val refreshed = ShuffleQueuePlanner.reshuffleUpcomingTail(
+                currentQueue = queue,
+                currentPos = 1,
+                random = Random(seed),
+            )
+            assertEquals(queue.subList(0, 2), refreshed.subList(0, 2))
+            assertEquals(queue.groupingBy { it }.eachCount(), refreshed.groupingBy { it }.eachCount())
+            // First item of tail must not equal currentQueue[currentPos]
+            assertNotEquals(1L, refreshed[2])
+            for (i in 2 until refreshed.size) {
+                assertNotEquals("Adjacent duplicate in tail at $i for seed $seed: $refreshed", refreshed[i - 1], refreshed[i])
+            }
+        }
+    }
+
+    @Test
+    fun placeImmediatelyAfterCurrentRemovesOnlyNextOccurrenceForFavorites() {
+        val queue = listOf(10L, 20L /* current */, 30L, 10L /* next fav */, 40L, 10L /* later fav */)
+        val (updated, newPos) = ShuffleQueuePlanner.placeImmediatelyAfterCurrent(
+            currentQueue = queue,
+            currentPos = 1,
+            targetMediaId = 10L,
+        )
+
+        assertEquals(listOf(10L, 20L, 10L, 30L, 40L, 10L), updated)
+        assertEquals(2, newPos)
+        assertEquals(3, updated.count { it == 10L })
+    }
 }

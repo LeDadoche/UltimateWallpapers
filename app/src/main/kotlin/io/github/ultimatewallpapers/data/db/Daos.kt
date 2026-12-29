@@ -137,6 +137,12 @@ interface MediaItemDao {
 
     @Query("UPDATE media_items SET filterOverrideJson = :json WHERE id = :mediaId")
     suspend fun updateFilterOverride(mediaId: Long, json: String?)
+
+    @Query("UPDATE media_items SET isFavorite = :isFavorite WHERE id = :mediaId")
+    suspend fun setFavorite(mediaId: Long, isFavorite: Boolean)
+
+    @Query("SELECT id FROM media_items WHERE albumId = :albumId AND isFavorite = 1")
+    suspend fun getFavoriteIdsForAlbum(albumId: Long): List<Long>
 }
 
 @Dao

@@ -21,6 +21,7 @@ import io.github.ultimatewallpapers.UltimateWallpapersApp
 import io.github.ultimatewallpapers.data.db.MediaItemEntity
 import io.github.ultimatewallpapers.data.model.AppSettings
 import io.github.ultimatewallpapers.data.model.EffectiveVisualConfig
+import io.github.ultimatewallpapers.data.model.LockScreenRotationMode
 import io.github.ultimatewallpapers.data.model.LongVideoBehavior
 import io.github.ultimatewallpapers.data.model.MediaType
 import io.github.ultimatewallpapers.data.model.TransitionMode
@@ -65,12 +66,18 @@ class UltimateWallpaperService : WallpaperService() {
         private var receiverRegistered = false
         private var isVideoManuallyPaused = false
         private var isVideoSpeed2x = false
+        private var startupReshuffleHandled = false
+        private var isShowingLockScreenMedia = false
+        private var currentHomeAlbumId: Long? = null
+        private var savedHomeMediaId: Long? = null
+        private var savedHomeVideoPosMs = 0L
+        private var screenTransitionSeq = 0L
 
         private val tapDetector by lazy {
             HomeTapDetector(
                 context = applicationContext,
                 onSingleTap = {
-                    if (!isPreview && isVisible && currentMedia?.mediaType == MediaType.VIDEO) {
+                    if (!isPreview && !isShowingLockScreenMedia && isVisible && currentMedia?.mediaType == MediaType.VIDEO) {
                         val currentlyPaused = isVideoManuallyPaused || settings.isTimerPaused
                         if (currentlyPaused) {
                             // Resume cleanly in both service and global timer setting so app UI stays in sync
@@ -99,17 +106,17 @@ class UltimateWallpaperService : WallpaperService() {
                     }
                 },
                 onDoubleTap = {
-                    if (!isPreview) {
+                    if (!isPreview && !isShowingLockScreenMedia) {
                         engineScope.launch { switchToNextMedia() }
                     }
                 },
                 onTripleTap = {
-                    if (!isPreview) {
+                    if (!isPreview && !isShowingLockScreenMedia) {
                         engineScope.launch { switchToPreviousMedia() }
                     }
                 },
                 onEdgeHoldSpeedChanged = { active ->
-                    if (!isPreview && currentMedia?.mediaType == MediaType.VIDEO) {
+                    if (!isPreview && !isShowingLockScreenMedia && currentMedia?.mediaType == MediaType.VIDEO) {
                         isVideoSpeed2x = active
                         videoPlayer.setPlaybackSpeed(if (active) 2.0f else 1.0f)
                         if (active) {
@@ -138,8 +145,8 @@ class UltimateWallpaperService : WallpaperService() {
                     renderer.onVideoSizeChanged(width, height, unappliedRotation)
                 },
                 onVideoFinishedNaturally = {
-                    if (!isPreview && !settings.isTimerPaused && !isVideoManuallyPaused) {
-                        engineScope.launch { switchToNextMedia() }
+                    if (!isPreview && !isShowingLockScreenMedia && !settings.isTimerPaused && !isVideoManuallyPaused) {
+                        engineScope.launch { switchToNextMedia(triggeredByTimer = true) }
                     }
                 },
                 onVideoError = { error ->
@@ -171,20 +178,54 @@ class UltimateWallpaperService : WallpaperService() {
                     Intent.ACTION_SCREEN_OFF -> {
                         tapDetector.reset()
                         timerController.onScreenOff()
-                        pauseVideoAndPersistProgress()
+                        if (!isShowingLockScreenMedia) {
+                            pauseVideoAndPersistProgress()
+                        } else if (currentMedia?.mediaType == MediaType.VIDEO) {
+                            videoPlayer.setPlaybackSpeed(1.0f)
+                            videoPlayer.setPlaying(false)
+                        }
+                        if (effectiveLockAlbumId() != null) {
+                            val seq = ++screenTransitionSeq
+                            engineScope.launch {
+                                showLockScreenMedia(advanceIfOnLock = true, expectedSeq = seq)
+                            }
+                        }
                         publishRuntimeStatus()
                     }
 
                     Intent.ACTION_SCREEN_ON -> {
                         val locked = keyguardManager.isKeyguardLocked
                         timerController.onScreenOn(isKeyguardLocked = locked)
-                        updateVideoPlaybackForCurrentState()
+                        if (!locked && isShowingLockScreenMedia) {
+                            val seq = ++screenTransitionSeq
+                            engineScope.launch {
+                                restoreHomeMediaAfterUnlock(expectedSeq = seq)
+                            }
+                        } else if (locked && effectiveLockAlbumId() != null && !isShowingLockScreenMedia) {
+                            val seq = ++screenTransitionSeq
+                            engineScope.launch {
+                                showLockScreenMedia(advanceIfOnLock = false, expectedSeq = seq)
+                            }
+                        } else {
+                            updateVideoPlaybackForCurrentState()
+                        }
                         publishRuntimeStatus()
                     }
 
                     Intent.ACTION_USER_PRESENT -> {
                         timerController.onUserUnlocked()
-                        updateVideoPlaybackForCurrentState()
+                        if (isShowingLockScreenMedia || effectiveLockAlbumId() != null) {
+                            val seq = ++screenTransitionSeq
+                            if (isShowingLockScreenMedia) {
+                                engineScope.launch {
+                                    restoreHomeMediaAfterUnlock(expectedSeq = seq)
+                                }
+                            } else {
+                                updateVideoPlaybackForCurrentState()
+                            }
+                        } else {
+                            updateVideoPlaybackForCurrentState()
+                        }
                         publishRuntimeStatus()
                     }
                 }
@@ -209,6 +250,7 @@ class UltimateWallpaperService : WallpaperService() {
             )
 
             observeSettings()
+            observeActiveAlbum()
             if (!isPreview) {
                 observeCommands()
             }
@@ -264,7 +306,17 @@ class UltimateWallpaperService : WallpaperService() {
                 )
 
                 if (visible) {
-                    if (expiredWhileHidden) {
+                    if (locked && effectiveLockAlbumId() != null && !isShowingLockScreenMedia) {
+                        val seq = ++screenTransitionSeq
+                        engineScope.launch {
+                            showLockScreenMedia(advanceIfOnLock = false, expectedSeq = seq)
+                        }
+                    } else if (!locked && isShowingLockScreenMedia) {
+                        val seq = ++screenTransitionSeq
+                        engineScope.launch {
+                            restoreHomeMediaAfterUnlock(expectedSeq = seq)
+                        }
+                    } else if (expiredWhileHidden) {
                         handleTimerSlotExpired()
                     } else {
                         updateVideoPlaybackForCurrentState()
@@ -362,6 +414,21 @@ class UltimateWallpaperService : WallpaperService() {
             receiverRegistered = true
         }
 
+        private fun effectiveLockAlbumId(): Long? {
+            val lockId = settings.lockScreenAlbumId ?: return null
+            val homeId = currentHomeAlbumId
+            if (homeId != null && lockId == homeId) return null
+            return lockId
+        }
+
+        private fun observeActiveAlbum() {
+            engineScope.launch {
+                repository.activeAlbumFlow.collectLatest { album ->
+                    currentHomeAlbumId = album?.id
+                }
+            }
+        }
+
         private fun observeSettings() {
             engineScope.launch {
                 repository.settingsFlow.collectLatest { newSettings ->
@@ -369,6 +436,11 @@ class UltimateWallpaperService : WallpaperService() {
                     if (!initialSettingsLoaded) {
                         initialSettingsLoaded = true
                         initialSettingsDeferred.complete(Unit)
+                    }
+                    if (!isPreview && isShowingLockScreenMedia && effectiveLockAlbumId() == null) {
+                        val seq = ++screenTransitionSeq
+                        restoreHomeMediaAfterUnlock(expectedSeq = seq)
+                        return@collectLatest
                     }
                     if (newSettings.isTimerPaused) {
                         videoPlayer.cancelFinishCurrentPass()
@@ -477,8 +549,54 @@ class UltimateWallpaperService : WallpaperService() {
         private suspend fun restoreOrLoadInitialMedia(forceReload: Boolean = false) {
             initialSettingsDeferred.await()
             if (!surfaceReady) return
+            val seq = ++screenTransitionSeq
+            if (!isPreview && !startupReshuffleHandled) {
+                startupReshuffleHandled = true
+                if (settings.reshuffleOnServiceRestart) {
+                    repository.getCurrentOrStartActiveMedia()
+                    repository.reshuffleUpcomingActiveAlbum(forceFullCycle = false)
+                }
+            }
             val state = repository.getPlaybackState()
             val media = repository.getCurrentOrStartActiveMedia()
+            if (seq != screenTransitionSeq || !surfaceReady) return
+            currentHomeAlbumId = media?.albumId ?: repository.getActiveAlbumId()
+
+            if (!isPreview && keyguardManager.isKeyguardLocked) {
+                val lockAlbumId = effectiveLockAlbumId()
+                if (lockAlbumId != null) {
+                    val lockMedia = repository.getCurrentLockScreenMedia(lockAlbumId)
+                    if (seq != screenTransitionSeq || !surfaceReady) return
+                    if (lockMedia != null) {
+                        val restoredElapsed = if (media != null && state.currentMediaId == media.id) {
+                            state.accumulatedUnlockedMs
+                        } else {
+                            0L
+                        }
+                        timerController.configure(
+                            slotDurationMs = settings.timerIntervalSeconds * 1000L,
+                            isPausedByUser = settings.isTimerPaused || isVideoManuallyPaused,
+                            hasActiveMedia = media != null,
+                        )
+                        timerController.resetSlot(
+                            initialAccumulatedMs = restoredElapsed,
+                            hasActiveMedia = media != null,
+                        )
+                        if (!forceReload && isShowingLockScreenMedia && currentMedia?.id == lockMedia.id) {
+                            return
+                        }
+                        isShowingLockScreenMedia = true
+                        currentMedia = lockMedia
+                        consecutiveLoadErrors = 0
+                        displayMedia(lockMedia, startVideoPositionMs = 0L, allowCrossfade = false)
+                        publishRuntimeStatus()
+                        return
+                    }
+                }
+            }
+
+            val wasShowingLock = isShowingLockScreenMedia
+            isShowingLockScreenMedia = false
             if (media == null) {
                 currentMedia = null
                 isVideoManuallyPaused = false
@@ -491,7 +609,7 @@ class UltimateWallpaperService : WallpaperService() {
                 return
             }
 
-            if (!forceReload && currentMedia?.id == media.id) {
+            if (!forceReload && !wasShowingLock && currentMedia?.id == media.id) {
                 return
             }
 
@@ -499,6 +617,8 @@ class UltimateWallpaperService : WallpaperService() {
             val restoredElapsed = if (state.currentMediaId == media.id) state.accumulatedUnlockedMs else 0L
 
             currentMedia = media
+            savedHomeMediaId = media.id
+            savedHomeVideoPosMs = restoredVideoPos
             isVideoManuallyPaused = false
             consecutiveLoadErrors = 0
             timerController.configure(
@@ -514,7 +634,71 @@ class UltimateWallpaperService : WallpaperService() {
             publishRuntimeStatus()
         }
 
-        private suspend fun switchToNextMedia() {
+        private suspend fun showLockScreenMedia(
+            advanceIfOnLock: Boolean,
+            expectedSeq: Long = screenTransitionSeq,
+        ) {
+            if (isPreview || !surfaceReady) return
+            val lockAlbumId = effectiveLockAlbumId() ?: return
+            val lockMedia = if (advanceIfOnLock && settings.lockScreenRotationMode == LockScreenRotationMode.ON_LOCK) {
+                repository.advanceLockScreenMedia(lockAlbumId)
+            } else {
+                repository.getCurrentLockScreenMedia(lockAlbumId)
+            }
+            if (expectedSeq != screenTransitionSeq || !surfaceReady) return
+            if (lockMedia == null) return
+
+            val alreadyShowingSame = isShowingLockScreenMedia && currentMedia?.id == lockMedia.id
+            isShowingLockScreenMedia = true
+            if (alreadyShowingSame) {
+                updateVideoPlaybackForCurrentState()
+                return
+            }
+            currentMedia = lockMedia
+            consecutiveLoadErrors = 0
+            displayMedia(lockMedia, startVideoPositionMs = 0L, allowCrossfade = false)
+            publishRuntimeStatus()
+        }
+
+        private suspend fun restoreHomeMediaAfterUnlock(expectedSeq: Long = screenTransitionSeq) {
+            if (isPreview || !surfaceReady) return
+            val state = repository.getPlaybackState()
+            val homeMedia = repository.getCurrentOrStartActiveMedia()
+            if (expectedSeq != screenTransitionSeq || !surfaceReady) return
+            currentHomeAlbumId = homeMedia?.albumId ?: repository.getActiveAlbumId()
+            isShowingLockScreenMedia = false
+
+            if (homeMedia == null) {
+                currentMedia = null
+                isVideoManuallyPaused = false
+                videoPlayer.stopAndClear()
+                renderer.clearToBackdrop(
+                    EffectiveVisualConfig(settings.globalFraming, settings.globalFilters)
+                )
+                timerController.resetSlot(0L, hasActiveMedia = false)
+                publishRuntimeStatus()
+                return
+            }
+
+            val restoredVideoPos = when {
+                savedHomeMediaId == homeMedia.id -> savedHomeVideoPosMs
+                state.currentMediaId == homeMedia.id -> state.currentVideoPositionMs
+                else -> 0L
+            }
+            currentMedia = homeMedia
+            consecutiveLoadErrors = 0
+            timerController.configure(
+                slotDurationMs = settings.timerIntervalSeconds * 1000L,
+                isPausedByUser = settings.isTimerPaused || isVideoManuallyPaused,
+                hasActiveMedia = true,
+            )
+            displayMedia(homeMedia, startVideoPositionMs = restoredVideoPos, allowCrossfade = false)
+            publishRuntimeStatus()
+        }
+
+        private suspend fun switchToNextMedia(triggeredByTimer: Boolean = false) {
+            if (triggeredByTimer && isShowingLockScreenMedia) return
+            isShowingLockScreenMedia = false
             val next = repository.advanceNext()
             if (next == null) {
                 currentMedia = null
@@ -528,7 +712,10 @@ class UltimateWallpaperService : WallpaperService() {
                 publishRuntimeStatus()
                 return
             }
+            currentHomeAlbumId = next.albumId
             currentMedia = next
+            savedHomeMediaId = next.id
+            savedHomeVideoPosMs = 0L
             isVideoManuallyPaused = false
             isVideoSpeed2x = false
             timerController.configure(
@@ -539,11 +726,24 @@ class UltimateWallpaperService : WallpaperService() {
             timerController.resetSlot(0L, hasActiveMedia = true)
             displayMedia(next, startVideoPositionMs = 0L, allowCrossfade = true)
             publishRuntimeStatus()
+
+            if (triggeredByTimer && settings.lockScreenRotationMode == LockScreenRotationMode.FOLLOW_TIMER) {
+                val lockAlbumId = effectiveLockAlbumId()
+                if (lockAlbumId != null) {
+                    engineScope.launch {
+                        repository.advanceLockScreenMedia(lockAlbumId)
+                    }
+                }
+            }
         }
 
         private suspend fun jumpToQueuePosition(position: Int) {
             val target = repository.jumpToQueuePosition(position) ?: return
+            isShowingLockScreenMedia = false
+            currentHomeAlbumId = target.albumId
             currentMedia = target
+            savedHomeMediaId = target.id
+            savedHomeVideoPosMs = 0L
             isVideoManuallyPaused = false
             isVideoSpeed2x = false
             consecutiveLoadErrors = 0
@@ -559,7 +759,11 @@ class UltimateWallpaperService : WallpaperService() {
 
         private suspend fun switchToPreviousMedia() {
             val prev = repository.goPrevious() ?: return
+            isShowingLockScreenMedia = false
+            currentHomeAlbumId = prev.albumId
             currentMedia = prev
+            savedHomeMediaId = prev.id
+            savedHomeVideoPosMs = 0L
             isVideoManuallyPaused = false
             isVideoSpeed2x = false
             consecutiveLoadErrors = 0
@@ -574,10 +778,10 @@ class UltimateWallpaperService : WallpaperService() {
         }
 
         private fun handleTimerSlotExpired() {
-            if (!initialSettingsLoaded || settings.isTimerPaused || isVideoManuallyPaused) return
+            if (!initialSettingsLoaded || isShowingLockScreenMedia || settings.isTimerPaused || isVideoManuallyPaused) return
             val media = currentMedia
             if (media == null) {
-                engineScope.launch { switchToNextMedia() }
+                engineScope.launch { switchToNextMedia(triggeredByTimer = true) }
                 return
             }
 
@@ -586,7 +790,7 @@ class UltimateWallpaperService : WallpaperService() {
             ) {
                 // Both short and long videos finish their current playback pass cleanly before advancing
                 videoPlayer.finishCurrentPassThenAdvance { willWaitForEnd ->
-                    if (settings.isTimerPaused || isVideoManuallyPaused) {
+                    if (settings.isTimerPaused || isVideoManuallyPaused || isShowingLockScreenMedia) {
                         videoPlayer.cancelFinishCurrentPass()
                         return@finishCurrentPassThenAdvance
                     }
@@ -594,11 +798,11 @@ class UltimateWallpaperService : WallpaperService() {
                         isVideoManuallyPaused = false
                         updateVideoPlaybackForCurrentState()
                     } else {
-                        engineScope.launch { switchToNextMedia() }
+                        engineScope.launch { switchToNextMedia(triggeredByTimer = true) }
                     }
                 }
             } else {
-                engineScope.launch { switchToNextMedia() }
+                engineScope.launch { switchToNextMedia(triggeredByTimer = true) }
             }
         }
 
@@ -659,7 +863,22 @@ class UltimateWallpaperService : WallpaperService() {
         private suspend fun handleMediaFailure() {
             consecutiveLoadErrors++
             if (consecutiveLoadErrors <= MAX_CONSECUTIVE_ERRORS) {
-                switchToNextMedia()
+                if (isShowingLockScreenMedia) {
+                    val lockAlbumId = effectiveLockAlbumId()
+                    val nextLock = if (lockAlbumId != null) {
+                        repository.advanceLockScreenMedia(lockAlbumId)
+                    } else {
+                        null
+                    }
+                    if (nextLock != null && nextLock.id != currentMedia?.id) {
+                        currentMedia = nextLock
+                        displayMedia(nextLock, startVideoPositionMs = 0L, allowCrossfade = false)
+                    } else {
+                        restoreHomeMediaAfterUnlock()
+                    }
+                } else {
+                    switchToNextMedia()
+                }
             } else {
                 videoPlayer.stopAndClear()
                 renderer.clearToBackdrop(
@@ -689,10 +908,13 @@ class UltimateWallpaperService : WallpaperService() {
                 videoPlayer.setPlaybackSpeed(1.0f)
                 videoPlayer.setPlaying(false)
             }
-            if (isPreview) return
+            if (isPreview || isShowingLockScreenMedia) return
+            val mediaSnapshot = currentMedia
             val elapsed = timerController.currentElapsedMs()
-            if (currentMedia?.mediaType == MediaType.VIDEO) {
+            if (mediaSnapshot?.mediaType == MediaType.VIDEO) {
                 videoPlayer.queryCurrentPosition { posMs ->
+                    savedHomeMediaId = mediaSnapshot.id
+                    savedHomeVideoPosMs = posMs.coerceAtLeast(0L)
                     engineScope.launch {
                         repository.savePlaybackProgress(
                             videoPositionMs = posMs,
@@ -701,6 +923,8 @@ class UltimateWallpaperService : WallpaperService() {
                     }
                 }
             } else {
+                savedHomeMediaId = mediaSnapshot?.id
+                savedHomeVideoPosMs = 0L
                 engineScope.launch {
                     repository.savePlaybackProgress(
                         videoPositionMs = 0L,

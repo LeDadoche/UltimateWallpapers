@@ -13,9 +13,12 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,11 +45,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoAwesomeMotion
 import androidx.compose.material.icons.filled.BlurOn
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.Collections
+import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.DragIndicator
@@ -60,7 +66,9 @@ import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -75,6 +83,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -94,14 +103,20 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -128,6 +143,8 @@ import io.github.ultimatewallpapers.wallpaper.gl.FramingBoundsMath
 import io.github.ultimatewallpapers.wallpaper.gl.SnapFeedback
 import kotlinx.coroutines.delay
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 private val BACKDROP_PALETTE = listOf(
@@ -151,6 +168,24 @@ private enum class SaveButtonState {
     DEFAULT,
     MODIFIED,
     CONFIRMED,
+}
+
+private enum class CropEdge(val labelRes: Int) {
+    TOP(R.string.crop_edge_top),
+    BOTTOM(R.string.crop_edge_bottom),
+    LEFT(R.string.crop_edge_left),
+    RIGHT(R.string.crop_edge_right),
+}
+
+private enum class CropHandle {
+    TOP_LEFT,
+    TOP_RIGHT,
+    BOTTOM_LEFT,
+    BOTTOM_RIGHT,
+    TOP,
+    BOTTOM,
+    LEFT,
+    RIGHT,
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -179,6 +214,7 @@ fun FramingEditorTab(
     onResetMediaOverride: () -> Unit,
     onApplyToAlbum: (clearIndividualOverrides: Boolean) -> Unit,
     onSaveGlobalDefault: () -> Unit,
+    onToggleFavorite: (Long) -> Unit = {},
 ) {
     val context = LocalContext.current
     val view = LocalView.current
@@ -239,12 +275,18 @@ fun FramingEditorTab(
     }
 
     var subTab by rememberSaveable { mutableIntStateOf(0) }
+    var cropPreviewWithEffects by rememberSaveable { mutableStateOf(false) }
+    var selectedCropEdgeName by rememberSaveable { mutableStateOf(CropEdge.TOP.name) }
+    val selectedCropEdge = remember(selectedCropEdgeName) {
+        CropEdge.entries.firstOrNull { it.name == selectedCropEdgeName } ?: CropEdge.TOP
+    }
     var previewSizeIndex by rememberSaveable { mutableIntStateOf(1) } // Default: Medium
     var isFloatingPip by rememberSaveable { mutableStateOf(false) }
     var isFullscreenPreview by rememberSaveable { mutableStateOf(false) }
     var parallaxTestOffset by remember { mutableFloatStateOf(0.5f) }
     var showMediaPicker by remember { mutableStateOf(false) }
     var showApplyAlbumDialog by remember { mutableStateOf(false) }
+    var isEyedropperActive by remember(editingMedia?.id) { mutableStateOf(false) }
 
     BackHandler(enabled = isFullscreenPreview) {
         isFullscreenPreview = false
@@ -270,6 +312,26 @@ fun FramingEditorTab(
     val previewSize = PreviewSize.entries[previewSizeIndex.coerceIn(0, PreviewSize.entries.lastIndex)]
     val framing = draftConfig.framing
     val filters = draftConfig.filters
+
+    LaunchedEffect(subTab, framing.backdropMode) {
+        if (subTab != 2 || framing.backdropMode != BackdropMode.SOLID_COLOR) {
+            isEyedropperActive = false
+        }
+    }
+
+    val onEyedropperColorSampled: (Long, Boolean) -> Unit = { argb, isFinal ->
+        onUpdateDraftFraming(
+            framing.copy(
+                backdropMode = BackdropMode.SOLID_COLOR,
+                backdropColorArgb = argb,
+            ),
+            !isFinal,
+        )
+        if (isFinal) {
+            performConfirmHaptic()
+            isEyedropperActive = false
+        }
+    }
 
     // Draggable PiP coordinates
     var containerWidthPx by remember { mutableIntStateOf(1080) }
@@ -397,6 +459,376 @@ fun FramingEditorTab(
             },
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
+            if (subTab == 1) {
+                val sanitizedCrop = FramingBoundsMath.sanitizeCrop(framing)
+                val neutralCropConfig = remember(framing.videoStartMs, framing.videoEndMs) {
+                    EffectiveVisualConfig(
+                        framing = FramingConfig(
+                            fitMode = FitMode.FIT,
+                            zoom = 1.0f,
+                            offsetX = 0.0f,
+                            offsetY = 0.0f,
+                            rotationDegrees = 0.0f,
+                            fitAfterRotation = false,
+                            constrainToBounds = false,
+                            parallaxEnabled = false,
+                            backdropMode = BackdropMode.SOLID_COLOR,
+                            backdropColorArgb = 0xFF000000L,
+                            edgeFeatherStrength = 0.0f,
+                            videoStartMs = framing.videoStartMs,
+                            videoEndMs = framing.videoEndMs,
+                            cropLeft = 0.0f,
+                            cropTop = 0.0f,
+                            cropRight = 0.0f,
+                            cropBottom = 0.0f,
+                        ),
+                        filters = FilterConfig(),
+                    )
+                }
+
+                // Compact header: 5 sub-tabs + media picker + Undo/Redo + Reset crop + Preview with effects toggle
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        CustomizeSubTabsRow(
+                            subTab = subTab,
+                            onSelectSubTab = { subTab = it },
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = editingMedia?.displayName ?: stringResource(R.string.framing_no_media_selected),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (editingMedia != null) {
+                                FavoriteStarIconButton(
+                                    isFavorite = editingMedia.isFavorite,
+                                    onClick = { onToggleFavorite(editingMedia.id) },
+                                )
+                            }
+                            FilledTonalButton(
+                                onClick = { showMediaPicker = true },
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                            ) {
+                                Icon(Icons.Default.Collections, contentDescription = null, modifier = Modifier.size(15.dp))
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(stringResource(R.string.framing_action_choose), maxLines = 1, softWrap = false)
+                            }
+                        }
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            item {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    FilledTonalIconButton(
+                                        onClick = onUndoLastEdit,
+                                        enabled = undoCount > 0,
+                                        modifier = Modifier.size(34.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.Undo,
+                                            contentDescription = stringResource(R.string.action_undo),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                    FilledTonalIconButton(
+                                        onClick = onRedoLastEdit,
+                                        enabled = redoCount > 0,
+                                        modifier = Modifier.size(34.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.AutoMirrored.Filled.Redo,
+                                            contentDescription = stringResource(R.string.action_redo),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            item {
+                                FilterChip(
+                                    selected = cropPreviewWithEffects,
+                                    onClick = { cropPreviewWithEffects = !cropPreviewWithEffects },
+                                    label = {
+                                        Text(
+                                            stringResource(R.string.crop_preview_with_effects),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            if (cropPreviewWithEffects) Icons.Default.Check else Icons.Default.AutoAwesome,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    },
+                                )
+                            }
+                            item {
+                                AssistChip(
+                                    onClick = {
+                                        performConfirmHaptic()
+                                        applyFramingWithBounds(
+                                            framing.copy(
+                                                cropLeft = 0f,
+                                                cropTop = 0f,
+                                                cropRight = 0f,
+                                                cropBottom = 0f,
+                                            ),
+                                            false,
+                                        )
+                                    },
+                                    enabled = sanitizedCrop.hasCrop,
+                                    label = {
+                                        Text(
+                                            stringResource(R.string.crop_action_reset),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+
+                // Maximized central crop preview
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .background(Color.Black)
+                        .padding(10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    LiveGlPreviewSurface(
+                        media = editingMedia,
+                        visualConfig = if (cropPreviewWithEffects) draftConfig else neutralCropConfig,
+                        parallaxPreviewOffset = parallaxTestOffset,
+                        snapFeedback = if (cropPreviewWithEffects) snapFeedback else SnapFeedback(),
+                        showZoomBadge = cropPreviewWithEffects && isGestureZooming,
+                        gesturesEnabled = cropPreviewWithEffects,
+                        enforceScreenAspect = cropPreviewWithEffects,
+                        scrubVideoPositionMs = scrubVideoPositionMs,
+                        seekOnResumeMs = seekOnResumeMs,
+                        seekOnResumeNonce = seekOnResumeNonce,
+                        onMediaDimensionsReady = { w, h ->
+                            mediaLogicalW = w
+                            mediaLogicalH = h
+                        },
+                        onVideoDurationReady = { dur ->
+                            videoDurationMs = dur
+                        },
+                        onGestureStart = onPreviewGestureStart,
+                        onGestureEnd = onPreviewGestureEnd,
+                        onTransformGesture = onTransformGesture,
+                        overlayContent = if (!cropPreviewWithEffects && editingMedia != null) {
+                            {
+                                InteractiveCropOverlay(
+                                    framing = framing,
+                                    mediaLogicalW = mediaLogicalW,
+                                    mediaLogicalH = mediaLogicalH,
+                                    onActiveEdgeChanged = { edge -> selectedCropEdgeName = edge.name },
+                                    onCropChange = { updated, isContinuous ->
+                                        applyFramingWithBounds(updated, isContinuous)
+                                    },
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        modifier = if (cropPreviewWithEffects) Modifier.fillMaxHeight() else Modifier.fillMaxSize(),
+                    )
+                }
+
+                // Slim bottom edge-selector, ±1% fine slider, and compact Save button
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val activeValue = when (selectedCropEdge) {
+                        CropEdge.TOP -> sanitizedCrop.top
+                        CropEdge.BOTTOM -> sanitizedCrop.bottom
+                        CropEdge.LEFT -> sanitizedCrop.left
+                        CropEdge.RIGHT -> sanitizedCrop.right
+                    }
+                    val maxForActive = when (selectedCropEdge) {
+                        CropEdge.TOP -> (FramingBoundsMath.MAX_CROP_MARGIN - sanitizedCrop.bottom).coerceAtLeast(0f)
+                        CropEdge.BOTTOM -> (FramingBoundsMath.MAX_CROP_MARGIN - sanitizedCrop.top).coerceAtLeast(0f)
+                        CropEdge.LEFT -> (FramingBoundsMath.MAX_CROP_MARGIN - sanitizedCrop.right).coerceAtLeast(0f)
+                        CropEdge.RIGHT -> (FramingBoundsMath.MAX_CROP_MARGIN - sanitizedCrop.left).coerceAtLeast(0f)
+                    }
+                    val activePercent = (activeValue * 100f).roundToInt()
+                    val activeEdgeLabel = stringResource(selectedCropEdge.labelRes)
+                    fun updateActiveEdge(newValue: Float, isContinuous: Boolean) {
+                        val clamped = newValue.coerceIn(0f, maxForActive)
+                        val updated = when (selectedCropEdge) {
+                            CropEdge.TOP -> framing.copy(cropTop = clamped)
+                            CropEdge.BOTTOM -> framing.copy(cropBottom = clamped)
+                            CropEdge.LEFT -> framing.copy(cropLeft = clamped)
+                            CropEdge.RIGHT -> framing.copy(cropRight = clamped)
+                        }
+                        applyFramingWithBounds(updated, isContinuous)
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        LazyRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CropEdge.entries.forEach { edge ->
+                                item(key = edge.name) {
+                                    val edgeVal = when (edge) {
+                                        CropEdge.TOP -> sanitizedCrop.top
+                                        CropEdge.BOTTOM -> sanitizedCrop.bottom
+                                        CropEdge.LEFT -> sanitizedCrop.left
+                                        CropEdge.RIGHT -> sanitizedCrop.right
+                                    }
+                                    val edgePct = (edgeVal * 100f).roundToInt()
+                                    val isSelected = selectedCropEdge == edge
+                                    val label = if (isSelected || edgePct > 0) {
+                                        stringResource(R.string.crop_edge_value, stringResource(edge.labelRes), edgePct)
+                                    } else {
+                                        stringResource(edge.labelRes)
+                                    }
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = { selectedCropEdgeName = edge.name },
+                                        label = { Text(label, maxLines = 1, softWrap = false) },
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            FilledTonalIconButton(
+                                onClick = {
+                                    val stepped = (((activeValue * 100f).roundToInt() - 1) / 100f).coerceIn(0f, maxForActive)
+                                    updateActiveEdge(stepped, false)
+                                },
+                                enabled = editingMedia != null && activeValue > 0.001f,
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(
+                                    Icons.Default.Remove,
+                                    contentDescription = stringResource(R.string.cd_crop_decrease, activeEdgeLabel),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            Slider(
+                                value = activeValue.coerceIn(0f, maxForActive.coerceAtLeast(0.01f)),
+                                onValueChange = { raw -> updateActiveEdge(raw, true) },
+                                valueRange = 0f..maxForActive.coerceAtLeast(0.01f),
+                                enabled = editingMedia != null && maxForActive > 0.001f,
+                                modifier = Modifier.weight(1f),
+                            )
+                            FilledTonalIconButton(
+                                onClick = {
+                                    val stepped = (((activeValue * 100f).roundToInt() + 1) / 100f).coerceIn(0f, maxForActive)
+                                    updateActiveEdge(stepped, false)
+                                },
+                                enabled = editingMedia != null && activeValue < maxForActive - 0.001f,
+                                modifier = Modifier.size(34.dp),
+                            ) {
+                                Icon(
+                                    Icons.Default.Add,
+                                    contentDescription = stringResource(R.string.cd_crop_increase, activeEdgeLabel),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                            Text(
+                                text = stringResource(R.string.format_percent, activePercent),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.crop_drag_hint),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Button(
+                                onClick = triggerSaveForMedia,
+                                enabled = editingMedia != null,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = saveContainerColor,
+                                    contentColor = saveContentColor,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (isSaveConfirmed) Icons.Default.Check else Icons.Default.Save,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(
+                                        if (isSaveConfirmed) R.string.framing_save_confirmed else R.string.action_save,
+                                    ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                                if (hasUnsavedDraftChanges && !isSaveConfirmed) {
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.tertiaryContainer),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
             // Pinned Preview Panel (stays visible while scrolling controls underneath!)
             if (!isFloatingPip) {
                 Surface(
@@ -440,6 +872,12 @@ fun FramingEditorTab(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                            if (editingMedia != null) {
+                                FavoriteStarIconButton(
+                                    isFavorite = editingMedia.isFavorite,
+                                    onClick = { onToggleFavorite(editingMedia.id) },
+                                )
+                            }
                             FilledTonalButton(
                                 onClick = { showMediaPicker = true },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -475,6 +913,8 @@ fun FramingEditorTab(
                                     onGestureStart = onPreviewGestureStart,
                                     onGestureEnd = onPreviewGestureEnd,
                                     onTransformGesture = onTransformGesture,
+                                    eyedropperActive = isEyedropperActive,
+                                    onEyedropperColorSampled = onEyedropperColorSampled,
                                     modifier = Modifier.height(previewSize.pinnedHeightDp.dp),
                                 )
                             } else {
@@ -575,6 +1015,12 @@ fun FramingEditorTab(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        if (editingMedia != null) {
+                            FavoriteStarIconButton(
+                                isFavorite = editingMedia.isFavorite,
+                                onClick = { onToggleFavorite(editingMedia.id) },
+                            )
+                        }
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -669,47 +1115,11 @@ fun FramingEditorTab(
                     }
                 }
 
-                // 4 sub-tabs: Framing · Backdrop · Filters · Transitions
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    item {
-                        FilterChip(
-                            selected = subTab == 0,
-                            onClick = { subTab = 0 },
-                            label = { Text(stringResource(R.string.framing_tab_framing)) },
-                            leadingIcon = { Icon(Icons.Default.Crop, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = subTab == 1,
-                            onClick = { subTab = 1 },
-                            label = { Text(stringResource(R.string.framing_tab_backdrop)) },
-                            leadingIcon = { Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = subTab == 2,
-                            onClick = { subTab = 2 },
-                            label = { Text(stringResource(R.string.framing_tab_filters)) },
-                            leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        )
-                    }
-                    item {
-                        FilterChip(
-                            selected = subTab == 3,
-                            onClick = { subTab = 3 },
-                            label = { Text(stringResource(R.string.framing_tab_transitions)) },
-                            leadingIcon = {
-                                Icon(Icons.Default.AutoAwesomeMotion, contentDescription = null, modifier = Modifier.size(16.dp))
-                            },
-                        )
-                    }
-                }
+                // 5 sub-tabs: Framing · Crop · Backdrop · Filters · Transitions
+                CustomizeSubTabsRow(
+                    subTab = subTab,
+                    onSelectSubTab = { subTab = it },
+                )
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -748,19 +1158,23 @@ fun FramingEditorTab(
                                 },
                             )
 
-                            1 -> BackdropControlsSection(
+                            2 -> BackdropControlsSection(
                                 framing = framing,
+                                canUseEyedropper = editingMedia != null,
+                                isEyedropperActive = isEyedropperActive,
+                                onToggleEyedropper = { isEyedropperActive = !isEyedropperActive },
+                                onCancelEyedropper = { isEyedropperActive = false },
                                 onChange = { updated, isContinuous ->
                                     onUpdateDraftFraming(updated, isContinuous)
                                 },
                             )
 
-                            2 -> FilterControlsSection(
+                            3 -> FilterControlsSection(
                                 filters = filters,
                                 onChange = onUpdateDraftFilters,
                             )
 
-                            3 -> TransitionsControlsSection(
+                            4 -> TransitionsControlsSection(
                                 settings = settings,
                                 onTransitionModeSelected = onTransitionModeSelected,
                                 onTransitionDurationChanged = onTransitionDurationChanged,
@@ -770,7 +1184,7 @@ fun FramingEditorTab(
                 }
 
                 // Save & scope actions (shown for Cadrage / Fond / Filtres)
-                if (subTab != 3) {
+                if (subTab != 4) {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(20.dp),
@@ -927,12 +1341,14 @@ fun FramingEditorTab(
 
                 Spacer(modifier = Modifier.height(if (isFloatingPip) 240.dp else 24.dp))
             }
+            }
         }
 
         // Quick floating save button when the bottom save button is scrolled out of view
         AnimatedVisibility(
             visible = !isBottomSaveVisible &&
-                subTab != 3 &&
+                subTab != 1 &&
+                subTab != 4 &&
                 !isFullscreenPreview &&
                 editingMedia != null,
             enter = fadeIn() + scaleIn(),
@@ -979,7 +1395,7 @@ fun FramingEditorTab(
         }
 
         // Draggable Floating PiP Preview Window
-        if (isFloatingPip && !isFullscreenPreview) {
+        if (isFloatingPip && !isFullscreenPreview && subTab != 1) {
             val maxX = (containerWidthPx - pipWidthPx).coerceAtLeast(0).toFloat()
             val maxY = (containerHeightPx - pipHeightPx).coerceAtLeast(0).toFloat()
             val clampedX = pipOffsetX.coerceIn(0f, maxX)
@@ -1075,6 +1491,8 @@ fun FramingEditorTab(
                         onGestureStart = onPreviewGestureStart,
                         onGestureEnd = onPreviewGestureEnd,
                         onTransformGesture = onTransformGesture,
+                        eyedropperActive = isEyedropperActive,
+                        onEyedropperColorSampled = onEyedropperColorSampled,
                         modifier = Modifier.height(previewSize.pipHeightDp.dp),
                     )
                 }
@@ -1113,6 +1531,25 @@ fun FramingEditorTab(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
+                            if (isEyedropperActive) {
+                                AssistChip(
+                                    onClick = { isEyedropperActive = false },
+                                    label = {
+                                        Text(
+                                            stringResource(R.string.backdrop_eyedropper_cancel),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            Icons.Default.Colorize,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    },
+                                )
+                            }
                             FilterChip(
                                 selected = framing.constrainToBounds,
                                 onClick = {
@@ -1180,12 +1617,20 @@ fun FramingEditorTab(
                             onGestureStart = onPreviewGestureStart,
                             onGestureEnd = onPreviewGestureEnd,
                             onTransformGesture = onTransformGesture,
+                            eyedropperActive = isEyedropperActive,
+                            onEyedropperColorSampled = onEyedropperColorSampled,
                             modifier = Modifier.fillMaxHeight(),
                         )
                     }
 
                     Text(
-                        text = stringResource(R.string.framing_fullscreen_gesture_hint),
+                        text = stringResource(
+                            if (isEyedropperActive) {
+                                R.string.backdrop_eyedropper_hint
+                            } else {
+                                R.string.framing_fullscreen_gesture_hint
+                            },
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.72f),
                     )
@@ -1263,6 +1708,7 @@ fun FramingEditorTab(
                 onSelectMediaToEdit(item)
                 showMediaPicker = false
             },
+            onToggleFavorite = onToggleFavorite,
         )
     }
 
@@ -1275,6 +1721,30 @@ fun FramingEditorTab(
                 onApplyToAlbum(clearOverrides)
                 showApplyAlbumDialog = false
             },
+        )
+    }
+}
+
+@Composable
+private fun FavoriteStarIconButton(
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(36.dp),
+    ) {
+        Icon(
+            imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+            contentDescription = stringResource(
+                if (isFavorite) R.string.cd_remove_favorite else R.string.cd_add_favorite,
+            ),
+            tint = if (isFavorite) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            modifier = Modifier.size(20.dp),
         )
     }
 }
@@ -1369,7 +1839,20 @@ private fun FramingControlsSection(
         HorizontalDivider()
     }
 
-    val bounds = remember(framing.fitMode, framing.zoom, framing.rotationDegrees, surfaceW, surfaceH, mediaLogicalW, mediaLogicalH) {
+    val bounds = remember(
+        framing.fitMode,
+        framing.zoom,
+        framing.rotationDegrees,
+        framing.fitAfterRotation,
+        framing.cropLeft,
+        framing.cropTop,
+        framing.cropRight,
+        framing.cropBottom,
+        surfaceW,
+        surfaceH,
+        mediaLogicalW,
+        mediaLogicalH,
+    ) {
         FramingBoundsMath.computeOffsetBounds(
             framing = framing,
             surfaceWidth = surfaceW,
@@ -1610,6 +2093,10 @@ private fun FramingControlsSection(
 @Composable
 private fun BackdropControlsSection(
     framing: FramingConfig,
+    canUseEyedropper: Boolean,
+    isEyedropperActive: Boolean,
+    onToggleEyedropper: () -> Unit,
+    onCancelEyedropper: () -> Unit,
     onChange: (FramingConfig, Boolean) -> Unit,
 ) {
     Text(
@@ -1686,7 +2173,7 @@ private fun BackdropControlsSection(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(
                 modifier = Modifier
@@ -1710,6 +2197,43 @@ private fun BackdropControlsSection(
                 singleLine = true,
                 modifier = Modifier.weight(1f),
             )
+            FilledTonalIconButton(
+                onClick = onToggleEyedropper,
+                enabled = canUseEyedropper,
+                colors = if (isEyedropperActive) {
+                    IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                } else {
+                    IconButtonDefaults.filledTonalIconButtonColors()
+                },
+                modifier = Modifier.size(46.dp),
+            ) {
+                Icon(
+                    Icons.Default.Colorize,
+                    contentDescription = stringResource(R.string.backdrop_eyedropper_cd),
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+
+        if (isEyedropperActive) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = stringResource(R.string.backdrop_eyedropper_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onCancelEyedropper) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
         }
 
         RgbChannelSlider(stringResource(R.string.backdrop_channel_red), red) { newR ->
@@ -2190,4 +2714,363 @@ private fun ApplyToAlbumConfirmDialog(
             }
         },
     )
+}
+
+@Composable
+private fun CustomizeSubTabsRow(
+    subTab: Int,
+    onSelectSubTab: (Int) -> Unit,
+) {
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        item {
+            FilterChip(
+                selected = subTab == 0,
+                onClick = { onSelectSubTab(0) },
+                label = { Text(stringResource(R.string.framing_tab_framing)) },
+                leadingIcon = {
+                    Icon(Icons.Default.CenterFocusStrong, contentDescription = null, modifier = Modifier.size(16.dp))
+                },
+            )
+        }
+        item {
+            FilterChip(
+                selected = subTab == 1,
+                onClick = { onSelectSubTab(1) },
+                label = { Text(stringResource(R.string.framing_tab_crop)) },
+                leadingIcon = {
+                    Icon(Icons.Default.Crop, contentDescription = null, modifier = Modifier.size(16.dp))
+                },
+            )
+        }
+        item {
+            FilterChip(
+                selected = subTab == 2,
+                onClick = { onSelectSubTab(2) },
+                label = { Text(stringResource(R.string.framing_tab_backdrop)) },
+                leadingIcon = {
+                    Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
+                },
+            )
+        }
+        item {
+            FilterChip(
+                selected = subTab == 3,
+                onClick = { onSelectSubTab(3) },
+                label = { Text(stringResource(R.string.framing_tab_filters)) },
+                leadingIcon = {
+                    Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                },
+            )
+        }
+        item {
+            FilterChip(
+                selected = subTab == 4,
+                onClick = { onSelectSubTab(4) },
+                label = { Text(stringResource(R.string.framing_tab_transitions)) },
+                leadingIcon = {
+                    Icon(Icons.Default.AutoAwesomeMotion, contentDescription = null, modifier = Modifier.size(16.dp))
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun InteractiveCropOverlay(
+    framing: FramingConfig,
+    mediaLogicalW: Int,
+    mediaLogicalH: Int,
+    onActiveEdgeChanged: (CropEdge) -> Unit,
+    onCropChange: (FramingConfig, Boolean) -> Unit,
+) {
+    val latestFraming by rememberUpdatedState(framing)
+    val latestMediaW by rememberUpdatedState(mediaLogicalW)
+    val latestMediaH by rememberUpdatedState(mediaLogicalH)
+    val latestOnActiveEdgeChanged by rememberUpdatedState(onActiveEdgeChanged)
+    val latestOnCropChange by rememberUpdatedState(onCropChange)
+
+    var activeHandle by remember { mutableStateOf<CropHandle?>(null) }
+    val activeAccentColor = MaterialTheme.colorScheme.primary
+
+    fun computeMediaBounds(boxW: Float, boxH: Float, mediaW: Int, mediaH: Int): Rect {
+        val safeBoxW = boxW.coerceAtLeast(1f)
+        val safeBoxH = boxH.coerceAtLeast(1f)
+        val boxAspect = safeBoxW / safeBoxH
+        val mediaAspect = mediaW.coerceAtLeast(1).toFloat() / mediaH.coerceAtLeast(1).toFloat()
+        val drawnW: Float
+        val drawnH: Float
+        if (mediaAspect > boxAspect) {
+            drawnW = safeBoxW
+            drawnH = safeBoxW / mediaAspect
+        } else {
+            drawnH = safeBoxH
+            drawnW = safeBoxH * mediaAspect
+        }
+        val left = (safeBoxW - drawnW) / 2f
+        val top = (safeBoxH - drawnH) / 2f
+        return Rect(left, top, left + drawnW, top + drawnH)
+    }
+
+    Canvas(
+        modifier = Modifier
+            .fillMaxSize()
+            .pointerInput(Unit) {
+                val cornerHitRadiusPx = 28.dp.toPx()
+                val edgeHitHalfPx = 22.dp.toPx()
+                val edgeSlackPx = 12.dp.toPx()
+
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val boxW = size.width.toFloat().coerceAtLeast(1f)
+                    val boxH = size.height.toFloat().coerceAtLeast(1f)
+                    val mediaBounds = computeMediaBounds(boxW, boxH, latestMediaW, latestMediaH)
+                    val drawnW = mediaBounds.width.coerceAtLeast(1f)
+                    val drawnH = mediaBounds.height.coerceAtLeast(1f)
+
+                    val startCrop = FramingBoundsMath.sanitizeCrop(latestFraming)
+                    val rectLeft = mediaBounds.left + startCrop.left * drawnW
+                    val rectRight = mediaBounds.right - startCrop.right * drawnW
+                    val rectTop = mediaBounds.top + startCrop.top * drawnH
+                    val rectBottom = mediaBounds.bottom - startCrop.bottom * drawnH
+
+                    val pos = down.position
+                    val cornerCandidates = listOf(
+                        CropHandle.TOP_LEFT to hypot(pos.x - rectLeft, pos.y - rectTop),
+                        CropHandle.TOP_RIGHT to hypot(pos.x - rectRight, pos.y - rectTop),
+                        CropHandle.BOTTOM_LEFT to hypot(pos.x - rectLeft, pos.y - rectBottom),
+                        CropHandle.BOTTOM_RIGHT to hypot(pos.x - rectRight, pos.y - rectBottom),
+                    )
+                    val bestCorner = cornerCandidates
+                        .filter { it.second <= cornerHitRadiusPx }
+                        .minByOrNull { it.second }
+
+                    val grabbedHandle: CropHandle? = if (bestCorner != null) {
+                        bestCorner.first
+                    } else {
+                        val edgeCandidates = mutableListOf<Pair<CropHandle, Float>>()
+                        if (pos.x in (rectLeft - edgeSlackPx)..(rectRight + edgeSlackPx)) {
+                            val dTop = abs(pos.y - rectTop)
+                            if (dTop <= edgeHitHalfPx) edgeCandidates.add(CropHandle.TOP to dTop)
+                            val dBottom = abs(pos.y - rectBottom)
+                            if (dBottom <= edgeHitHalfPx) edgeCandidates.add(CropHandle.BOTTOM to dBottom)
+                        }
+                        if (pos.y in (rectTop - edgeSlackPx)..(rectBottom + edgeSlackPx)) {
+                            val dLeft = abs(pos.x - rectLeft)
+                            if (dLeft <= edgeHitHalfPx) edgeCandidates.add(CropHandle.LEFT to dLeft)
+                            val dRight = abs(pos.x - rectRight)
+                            if (dRight <= edgeHitHalfPx) edgeCandidates.add(CropHandle.RIGHT to dRight)
+                        }
+                        edgeCandidates.minByOrNull { it.second }?.first
+                    }
+
+                    if (grabbedHandle == null) return@awaitEachGesture
+
+                    down.consume()
+                    activeHandle = grabbedHandle
+                    when (grabbedHandle) {
+                        CropHandle.TOP -> latestOnActiveEdgeChanged(CropEdge.TOP)
+                        CropHandle.BOTTOM -> latestOnActiveEdgeChanged(CropEdge.BOTTOM)
+                        CropHandle.LEFT -> latestOnActiveEdgeChanged(CropEdge.LEFT)
+                        CropHandle.RIGHT -> latestOnActiveEdgeChanged(CropEdge.RIGHT)
+                        else -> Unit
+                    }
+
+                    val startPos = pos
+                    val pointerId = down.id
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                            if (!change.pressed) break
+                            if (change.positionChanged()) {
+                                change.consume()
+                                val dxFrac = (change.position.x - startPos.x) / drawnW
+                                val dyFrac = (change.position.y - startPos.y) / drawnH
+
+                                var newLeft = startCrop.left
+                                var newTop = startCrop.top
+                                var newRight = startCrop.right
+                                var newBottom = startCrop.bottom
+
+                                when (grabbedHandle) {
+                                    CropHandle.LEFT -> {
+                                        newLeft = (startCrop.left + dxFrac)
+                                            .coerceIn(0f, (FramingBoundsMath.MAX_CROP_MARGIN - startCrop.right).coerceAtLeast(0f))
+                                    }
+                                    CropHandle.RIGHT -> {
+                                        newRight = (startCrop.right - dxFrac)
+                                            .coerceIn(0f, (FramingBoundsMath.MAX_CROP_MARGIN - startCrop.left).coerceAtLeast(0f))
+                                    }
+                                    CropHandle.TOP -> {
+                                        newTop = (startCrop.top + dyFrac)
+                                            .coerceIn(0f, (FramingBoundsMath.MAX_CROP_MARGIN - startCrop.bottom).coerceAtLeast(0f))
+                                    }
+                                    CropHandle.BOTTOM -> {
+                                        newBottom = (startCrop.bottom - dyFrac)
+                                            .coerceIn(0f, (FramingBoundsMath.MAX_CROP_MARGIN - startCrop.top).coerceAtLeast(0f))
+                                    }
+                                    CropHandle.TOP_LEFT -> {
+                                        newLeft = (startCrop.left + dxFrac)
+                                            .coerceIn(0f, (FramingBoundsMath.MAX_CROP_MARGIN - startCrop.right).coerceAtLeast(0f))
+                                        newTop = (startCrop.top + dyFrac)
+                                            .coerceIn(0f, (FramingBoundsMath.MAX_CROP_MARGIN - startCrop.bottom).coerceAtLeast(0f))
+                                    }
+                                    CropHandle.TOP_RIGHT -> {
+                                        newRight = (startCrop.right - dxFrac)
+                                            .coerceIn(0f, (FramingBoundsMath.MAX_CROP_MARGIN - startCrop.left).coerceAtLeast(0f))
+                                        newTop = (startCrop.top + dyFrac)
+                                            .coerceIn(0f, (FramingBoundsMath.MAX_CROP_MARGIN - startCrop.bottom).coerceAtLeast(0f))
+                                    }
+                                    CropHandle.BOTTOM_LEFT -> {
+                                        newLeft = (startCrop.left + dxFrac)
+                                            .coerceIn(0f, (FramingBoundsMath.MAX_CROP_MARGIN - startCrop.right).coerceAtLeast(0f))
+                                        newBottom = (startCrop.bottom - dyFrac)
+                                            .coerceIn(0f, (FramingBoundsMath.MAX_CROP_MARGIN - startCrop.top).coerceAtLeast(0f))
+                                    }
+                                    CropHandle.BOTTOM_RIGHT -> {
+                                        newRight = (startCrop.right - dxFrac)
+                                            .coerceIn(0f, (FramingBoundsMath.MAX_CROP_MARGIN - startCrop.left).coerceAtLeast(0f))
+                                        newBottom = (startCrop.bottom - dyFrac)
+                                            .coerceIn(0f, (FramingBoundsMath.MAX_CROP_MARGIN - startCrop.top).coerceAtLeast(0f))
+                                    }
+                                }
+
+                                latestOnCropChange(
+                                    latestFraming.copy(
+                                        cropLeft = newLeft,
+                                        cropTop = newTop,
+                                        cropRight = newRight,
+                                        cropBottom = newBottom,
+                                    ),
+                                    true,
+                                )
+                            }
+                        }
+                    } finally {
+                        activeHandle = null
+                    }
+                }
+            },
+    ) {
+        val mediaBounds = computeMediaBounds(size.width, size.height, mediaLogicalW, mediaLogicalH)
+        val crop = FramingBoundsMath.sanitizeCrop(framing)
+        val rectLeft = mediaBounds.left + crop.left * mediaBounds.width
+        val rectRight = mediaBounds.right - crop.right * mediaBounds.width
+        val rectTop = mediaBounds.top + crop.top * mediaBounds.height
+        val rectBottom = mediaBounds.bottom - crop.bottom * mediaBounds.height
+        val cropW = (rectRight - rectLeft).coerceAtLeast(1f)
+        val cropH = (rectBottom - rectTop).coerceAtLeast(1f)
+
+        // Dim excluded areas outside the crop rectangle
+        val scrimColor = Color.Black.copy(alpha = 0.62f)
+        if (rectTop > 0f) {
+            drawRect(scrimColor, topLeft = Offset(0f, 0f), size = Size(size.width, rectTop))
+        }
+        if (rectBottom < size.height) {
+            drawRect(scrimColor, topLeft = Offset(0f, rectBottom), size = Size(size.width, size.height - rectBottom))
+        }
+        if (rectLeft > 0f) {
+            drawRect(scrimColor, topLeft = Offset(0f, rectTop), size = Size(rectLeft, cropH))
+        }
+        if (rectRight < size.width) {
+            drawRect(scrimColor, topLeft = Offset(rectRight, rectTop), size = Size(size.width - rectRight, cropH))
+        }
+
+        // Subtle outline of full uncropped media bounds for reference
+        drawRect(
+            color = Color.White.copy(alpha = 0.18f),
+            topLeft = Offset(mediaBounds.left, mediaBounds.top),
+            size = Size(mediaBounds.width, mediaBounds.height),
+            style = Stroke(width = 1.dp.toPx()),
+        )
+
+        // Subtle 3x3 rule-of-thirds grid while dragging any handle
+        if (activeHandle != null) {
+            val gridColor = Color.White.copy(alpha = 0.45f)
+            val gridStroke = 1.dp.toPx()
+            for (i in 1..2) {
+                val x = rectLeft + cropW * (i / 3f)
+                drawLine(gridColor, Offset(x, rectTop), Offset(x, rectBottom), strokeWidth = gridStroke)
+                val y = rectTop + cropH * (i / 3f)
+                drawLine(gridColor, Offset(rectLeft, y), Offset(rectRight, y), strokeWidth = gridStroke)
+            }
+        }
+
+        // Crop frame border (shadow + crisp white line)
+        val borderShadow = 3.dp.toPx()
+        val borderStroke = 1.6.dp.toPx()
+        drawRect(
+            color = Color.Black.copy(alpha = 0.45f),
+            topLeft = Offset(rectLeft, rectTop),
+            size = Size(cropW, cropH),
+            style = Stroke(width = borderShadow),
+        )
+        drawRect(
+            color = Color.White,
+            topLeft = Offset(rectLeft, rectTop),
+            size = Size(cropW, cropH),
+            style = Stroke(width = borderStroke),
+        )
+
+        // 8 draggable handles (4 corners + 4 edge midpoints)
+        val cornerLen = minOf(18.dp.toPx(), cropW * 0.32f, cropH * 0.32f)
+        val edgeBarHalf = minOf(12.dp.toPx(), cropW * 0.22f, cropH * 0.22f)
+        val handleStroke = 3.6.dp.toPx()
+        val handleShadow = 5.6.dp.toPx()
+        val inset = handleStroke * 0.5f
+
+        val cLeft = rectLeft + inset
+        val cRight = rectRight - inset
+        val cTop = rectTop + inset
+        val cBottom = rectBottom - inset
+
+        fun drawHandleSegment(start: Offset, end: Offset, isSelected: Boolean) {
+            drawLine(
+                color = Color.Black.copy(alpha = 0.55f),
+                start = start,
+                end = end,
+                strokeWidth = handleShadow,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = if (isSelected) activeAccentColor else Color.White,
+                start = start,
+                end = end,
+                strokeWidth = handleStroke,
+                cap = StrokeCap.Round,
+            )
+        }
+
+        // Top-left corner
+        val tlSel = activeHandle == CropHandle.TOP_LEFT
+        drawHandleSegment(Offset(cLeft, cTop), Offset(cLeft + cornerLen, cTop), tlSel)
+        drawHandleSegment(Offset(cLeft, cTop), Offset(cLeft, cTop + cornerLen), tlSel)
+
+        // Top-right corner
+        val trSel = activeHandle == CropHandle.TOP_RIGHT
+        drawHandleSegment(Offset(cRight, cTop), Offset(cRight - cornerLen, cTop), trSel)
+        drawHandleSegment(Offset(cRight, cTop), Offset(cRight, cTop + cornerLen), trSel)
+
+        // Bottom-left corner
+        val blSel = activeHandle == CropHandle.BOTTOM_LEFT
+        drawHandleSegment(Offset(cLeft, cBottom), Offset(cLeft + cornerLen, cBottom), blSel)
+        drawHandleSegment(Offset(cLeft, cBottom), Offset(cLeft, cBottom - cornerLen), blSel)
+
+        // Bottom-right corner
+        val brSel = activeHandle == CropHandle.BOTTOM_RIGHT
+        drawHandleSegment(Offset(cRight, cBottom), Offset(cRight - cornerLen, cBottom), brSel)
+        drawHandleSegment(Offset(cRight, cBottom), Offset(cRight, cBottom - cornerLen), brSel)
+
+        // 4 edge midpoint bars
+        val midX = (rectLeft + rectRight) / 2f
+        val midY = (rectTop + rectBottom) / 2f
+        drawHandleSegment(Offset(midX - edgeBarHalf, cTop), Offset(midX + edgeBarHalf, cTop), activeHandle == CropHandle.TOP)
+        drawHandleSegment(Offset(midX - edgeBarHalf, cBottom), Offset(midX + edgeBarHalf, cBottom), activeHandle == CropHandle.BOTTOM)
+        drawHandleSegment(Offset(cLeft, midY - edgeBarHalf), Offset(cLeft, midY + edgeBarHalf), activeHandle == CropHandle.LEFT)
+        drawHandleSegment(Offset(cRight, midY - edgeBarHalf), Offset(cRight, midY + edgeBarHalf), activeHandle == CropHandle.RIGHT)
+    }
 }

@@ -35,6 +35,13 @@ enum class LongVideoBehavior {
 }
 
 @Serializable
+enum class LockScreenRotationMode {
+    ON_LOCK,
+    FOLLOW_TIMER,
+    FIXED,
+}
+
+@Serializable
 enum class MediaType {
     PHOTO,
     VIDEO,
@@ -89,6 +96,11 @@ data class FramingConfig(
     val fitAfterRotation: Boolean = false,
     /** Progressive isotropic edge feathering on the foreground media (0.0f = crisp edges, up to 1.0f = wide soft fade). */
     val edgeFeatherStrength: Float = 0.0f,
+    /** Non-destructive GPU crop margins (normalized 0.0f..0.90f; left+right <= 0.90f and top+bottom <= 0.90f). */
+    val cropLeft: Float = 0.0f,
+    val cropTop: Float = 0.0f,
+    val cropRight: Float = 0.0f,
+    val cropBottom: Float = 0.0f,
 )
 
 @Serializable
@@ -116,22 +128,30 @@ data class EffectiveVisualConfig(
 const val MIN_ROTATION_INTERVAL_SECONDS = 15
 const val MAX_ROTATION_INTERVAL_SECONDS = 86_400
 
+const val MIN_FAVORITE_WEIGHT = 2
+const val MAX_FAVORITE_WEIGHT = 5
+const val DEFAULT_FAVORITE_WEIGHT = 3
+
 data class AppSettings(
     val timerIntervalSeconds: Int = 60,
     val longVideoBehavior: LongVideoBehavior = LongVideoBehavior.LET_FINISH,
     val transitionMode: TransitionMode = TransitionMode.CUT,
     val transitionDurationMs: Int = 350,
     val playVideoOnLockScreen: Boolean = true,
+    val lockScreenAlbumId: Long? = null,
+    val lockScreenRotationMode: LockScreenRotationMode = LockScreenRotationMode.ON_LOCK,
     val singleTapPauseVideoEnabled: Boolean = true,
     val edgeHoldSpeed2xEnabled: Boolean = true,
     val doubleTapNextEnabled: Boolean = true,
     val tripleTapPreviousEnabled: Boolean = true,
+    val reshuffleOnServiceRestart: Boolean = false,
     val isTimerPaused: Boolean = false,
     val globalFraming: FramingConfig = FramingConfig(),
     val globalFilters: FilterConfig = FilterConfig(),
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val useDynamicColor: Boolean = false,
     val colorPalette: AppColorPalette = AppColorPalette.CYAN_NIGHT,
+    val favoriteWeight: Int = DEFAULT_FAVORITE_WEIGHT,
 )
 
 data class SyncResult(

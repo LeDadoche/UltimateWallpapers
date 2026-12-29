@@ -4,10 +4,14 @@ package io.github.ultimatewallpapers.data.backup
 import io.github.ultimatewallpapers.data.model.AppColorPalette
 import io.github.ultimatewallpapers.data.model.AppSettings
 import io.github.ultimatewallpapers.data.model.AppThemeMode
+import io.github.ultimatewallpapers.data.model.DEFAULT_FAVORITE_WEIGHT
 import io.github.ultimatewallpapers.data.model.FilterConfig
 import io.github.ultimatewallpapers.data.model.FramingConfig
+import io.github.ultimatewallpapers.data.model.LockScreenRotationMode
 import io.github.ultimatewallpapers.data.model.LongVideoBehavior
+import io.github.ultimatewallpapers.data.model.MAX_FAVORITE_WEIGHT
 import io.github.ultimatewallpapers.data.model.MAX_ROTATION_INTERVAL_SECONDS
+import io.github.ultimatewallpapers.data.model.MIN_FAVORITE_WEIGHT
 import io.github.ultimatewallpapers.data.model.MIN_ROTATION_INTERVAL_SECONDS
 import io.github.ultimatewallpapers.data.model.MediaType
 import io.github.ultimatewallpapers.data.model.SourceType
@@ -46,16 +50,19 @@ data class BackupSettings(
     val transitionMode: TransitionMode = TransitionMode.CUT,
     val transitionDurationMs: Int = 350,
     val playVideoOnLockScreen: Boolean = true,
+    val lockScreenRotationMode: LockScreenRotationMode = LockScreenRotationMode.ON_LOCK,
     val singleTapPauseVideoEnabled: Boolean = true,
     val edgeHoldSpeed2xEnabled: Boolean = true,
     val doubleTapNextEnabled: Boolean = true,
     val tripleTapPreviousEnabled: Boolean = true,
+    val reshuffleOnServiceRestart: Boolean = false,
     val isTimerPaused: Boolean = false,
     val globalFraming: FramingConfig = FramingConfig(),
     val globalFilters: FilterConfig = FilterConfig(),
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val useDynamicColor: Boolean = false,
     val colorPalette: AppColorPalette = AppColorPalette.CYAN_NIGHT,
+    val favoriteWeight: Int = DEFAULT_FAVORITE_WEIGHT,
 ) {
     fun toAppSettings(): AppSettings = AppSettings(
         timerIntervalSeconds = timerIntervalSeconds.coerceIn(
@@ -66,16 +73,19 @@ data class BackupSettings(
         transitionMode = transitionMode,
         transitionDurationMs = transitionDurationMs.coerceIn(100, 1500),
         playVideoOnLockScreen = playVideoOnLockScreen,
+        lockScreenRotationMode = lockScreenRotationMode,
         singleTapPauseVideoEnabled = singleTapPauseVideoEnabled,
         edgeHoldSpeed2xEnabled = edgeHoldSpeed2xEnabled,
         doubleTapNextEnabled = doubleTapNextEnabled,
         tripleTapPreviousEnabled = tripleTapPreviousEnabled,
+        reshuffleOnServiceRestart = reshuffleOnServiceRestart,
         isTimerPaused = isTimerPaused,
         globalFraming = globalFraming,
         globalFilters = globalFilters,
         themeMode = themeMode,
         useDynamicColor = useDynamicColor,
         colorPalette = colorPalette,
+        favoriteWeight = favoriteWeight.coerceIn(MIN_FAVORITE_WEIGHT, MAX_FAVORITE_WEIGHT),
     )
 
     companion object {
@@ -85,16 +95,19 @@ data class BackupSettings(
             transitionMode = s.transitionMode,
             transitionDurationMs = s.transitionDurationMs,
             playVideoOnLockScreen = s.playVideoOnLockScreen,
+            lockScreenRotationMode = s.lockScreenRotationMode,
             singleTapPauseVideoEnabled = s.singleTapPauseVideoEnabled,
             edgeHoldSpeed2xEnabled = s.edgeHoldSpeed2xEnabled,
             doubleTapNextEnabled = s.doubleTapNextEnabled,
             tripleTapPreviousEnabled = s.tripleTapPreviousEnabled,
+            reshuffleOnServiceRestart = s.reshuffleOnServiceRestart,
             isTimerPaused = s.isTimerPaused,
             globalFraming = s.globalFraming,
             globalFilters = s.globalFilters,
             themeMode = s.themeMode,
             useDynamicColor = s.useDynamicColor,
             colorPalette = s.colorPalette,
+            favoriteWeight = s.favoriteWeight.coerceIn(MIN_FAVORITE_WEIGHT, MAX_FAVORITE_WEIGHT),
         )
     }
 }
@@ -103,6 +116,7 @@ data class BackupSettings(
 data class BackupAlbum(
     val name: String,
     val isActive: Boolean = false,
+    val isLockScreenAlbum: Boolean = false,
     val framingOverride: FramingConfig? = null,
     val filterOverride: FilterConfig? = null,
     val sources: List<BackupAlbumSource> = emptyList(),
@@ -126,6 +140,7 @@ data class BackupMediaOverride(
     val relativePathHint: String? = null,
     val framingOverride: FramingConfig? = null,
     val filterOverride: FilterConfig? = null,
+    val isFavorite: Boolean = false,
 )
 
 enum class BackupImportMode {

@@ -91,12 +91,14 @@
     <string name="albums_new_button">Nouvel album</string>
     <string name="albums_chip_label">%1$s (%2$d)</string>
     <string name="cd_active_album">Album actif</string>
+    <string name="cd_lockscreen_album">Album de l\'écran de verrouillage</string>
     <string name="albums_stats_summary">%1$d photos · %2$d vidéos · %3$d sources</string>
     <string name="cd_export_album">Exporter cet album</string>
     <string name="cd_rename_album">Renommer l\'album</string>
     <string name="cd_delete_album">Supprimer l\'album</string>
     <string name="albums_activate_button">Activer cet album sur le fond d\'écran</string>
     <string name="albums_active_badge">Album actif sur le fond d\'écran</string>
+    <string name="albums_lockscreen_badge">Verrouillage</string>
     <string name="albums_add_folder">Dossier</string>
     <string name="albums_add_files">Fichiers</string>
     <string name="albums_refresh_button">Rafraîchir les dossiers maintenant</string>
@@ -145,6 +147,19 @@
     <string name="settings_long_video_cut">À la fin du minuteur : changer immédiatement</string>
     <string name="settings_lockscreen_video_title">Vidéo sur l\'écran de verrouillage</string>
     <string name="settings_lockscreen_video_desc">Lire tant que l\'écran verrouillé est allumé (minuteur toujours figé)</string>
+    <string name="settings_lockscreen_album_title">Album de l\'écran de verrouillage</string>
+    <string name="settings_lockscreen_album_desc">Utiliser un album distinct sur l\'écran de verrouillage. Un album d\'un seul média reste fixe sans zoom automatique du système.</string>
+    <string name="settings_lockscreen_album_same_as_home">Même que l\'accueil</string>
+    <string name="settings_lockscreen_album_empty_hint">Cet album ne contient aucun média pour le moment. Le fond d\'accueil reste affiché tant qu\'il est vide.</string>
+    <string name="settings_lockscreen_rotation_title">Changement sur l\'écran de verrouillage</string>
+    <string name="settings_lockscreen_rotation_on_lock">À chaque verrouillage</string>
+    <string name="settings_lockscreen_rotation_follow_timer">Au rythme du minuteur</string>
+    <string name="settings_lockscreen_rotation_fixed">Fixe (manuel)</string>
+    <string name="settings_reshuffle_on_restart_title">Mélanger la suite au redémarrage</string>
+    <string name="settings_reshuffle_on_restart_desc">Remélange les fonds d\'écran à venir après un redémarrage du téléphone ou du service, sans interrompre le média en cours.</string>
+    <string name="settings_favorite_frequency_title">Fréquence des favoris</string>
+    <string name="settings_favorite_frequency_desc">Les favoris peuvent apparaître plusieurs fois par cycle, sans jamais se suivre directement.</string>
+    <string name="settings_favorite_weight_chip">×%1$d</string>
 
     <string name="settings_gestures_title">Gestes sur l\'écran d\'accueil</string>
     <string name="settings_gesture_single_tap_title">Simple appui (vidéo) : pause / reprise</string>
@@ -258,9 +273,21 @@
     <string name="framing_action_collapse">Réduire</string>
 
     <string name="framing_tab_framing">Cadrage</string>
+    <string name="framing_tab_crop">Rognage</string>
     <string name="framing_tab_backdrop">Fond</string>
     <string name="framing_tab_filters">Filtres</string>
     <string name="framing_tab_transitions">Transitions</string>
+
+    <string name="crop_action_reset">Réinitialiser le rognage</string>
+    <string name="crop_preview_with_effects">Aperçu avec les effets</string>
+    <string name="crop_edge_top">Haut</string>
+    <string name="crop_edge_bottom">Bas</string>
+    <string name="crop_edge_left">Gauche</string>
+    <string name="crop_edge_right">Droite</string>
+    <string name="crop_edge_value">%1$s · %2$d %%</string>
+    <string name="cd_crop_decrease">Diminuer le rognage %1$s de 1 %%</string>
+    <string name="cd_crop_increase">Augmenter le rognage %1$s de 1 %%</string>
+    <string name="crop_drag_hint">Déplacer les coins ou les bords pour rogner</string>
 
     <string name="framing_save_confirmed">Enregistré !</string>
     <string name="framing_save_changes">Enregistrer les modifications</string>
@@ -334,6 +361,9 @@
     <string name="backdrop_color_amber">Ambre</string>
     <string name="framing_preview_empty">Aucun média\ndans l\'album</string>
     <string name="backdrop_hex_label">Code couleur (#RRGGBB)</string>
+    <string name="backdrop_eyedropper_cd">Prélever une couleur sur l\'aperçu</string>
+    <string name="backdrop_eyedropper_hint">Toucher ou glisser sur l\'aperçu pour prélever une couleur.</string>
+    <string name="backdrop_eyedropper_cancel">Annuler la pipette</string>
     <string name="backdrop_channel_red">Rouge (R)</string>
     <string name="backdrop_channel_green">Vert (V)</string>
     <string name="backdrop_channel_blue">Bleu (B)</string>
@@ -372,8 +402,11 @@
     <string name="media_picker_hint">Appui court pour personnaliser · Maintenir pour prévisualiser</string>
     <string name="media_picker_search_placeholder">Rechercher par nom de fichier…</string>
     <string name="media_filter_all">Tous</string>
+    <string name="media_filter_favorites">Favoris</string>
     <string name="media_filter_photos">Photos</string>
     <string name="media_filter_videos">Vidéos</string>
     <string name="media_filter_custom">Perso</string>
     <string name="media_badge_custom">Personnalisé</string>
+    <string name="cd_add_favorite">Ajouter aux favoris</string>
+    <string name="cd_remove_favorite">Retirer des favoris</string>
 </resources>
