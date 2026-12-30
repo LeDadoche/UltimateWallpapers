@@ -17,7 +17,6 @@ import io.github.ultimatewallpapers.data.db.MediaItemEntity
 import io.github.ultimatewallpapers.data.model.AppColorPalette
 import io.github.ultimatewallpapers.data.model.AppSettings
 import io.github.ultimatewallpapers.data.model.AppThemeMode
-import io.github.ultimatewallpapers.data.model.ConfigOrigin
 import io.github.ultimatewallpapers.data.model.EffectiveVisualConfig
 import io.github.ultimatewallpapers.data.model.FilterConfig
 import io.github.ultimatewallpapers.data.model.FramingConfig
@@ -30,20 +29,28 @@ import io.github.ultimatewallpapers.data.repository.DeletedBackup
 import io.github.ultimatewallpapers.data.repository.QueueSnapshot
 import io.github.ultimatewallpapers.wallpaper.WallpaperCommand
 import io.github.ultimatewallpapers.wallpaper.WallpaperRuntimeStatus
+import java.text.DateFormat
+import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 data class UndoDeletePrompt(
     val token: Long,
@@ -60,6 +67,23 @@ data class BackupFeedbackDialogState(
 data class ActionFeedback(
     val token: Long,
     val message: String,
+    val onUndo: (() -> Unit)? = null,
+)
+
+/** Which of the two Android screens a choice of photos is meant for. */
+enum class WallpaperTarget { HOME, LOCK }
+
+/** What a screen of the phone currently shows. */
+data class ScreenPreview(
+    val media: MediaItemEntity,
+    val config: EffectiveVisualConfig,
+)
+
+/** Stored state of a media when it was opened in the editor, so undoing everything restores exactly that. */
+private data class OpenedState(
+    val config: Pair<FramingConfig, FilterConfig>,
+    val framingJson: String?,
+    val filterJson: String?,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -128,6 +152,58 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _redoCount = MutableStateFlow(0)
     val redoCount: StateFlow<Int> = _redoCount.asStateFlow()
 
+    private var openedState: OpenedState? = null
+    private var autoSaveJob: Job? = null
+    private var lastSaveJob: Job? = null
+    private var selectionJob: Job? = null
+    private var pendingSelectionId: Long? = null
+    private val saveMutex = Mutex()
+
+    /** Album of the edited media, which may differ from the one opened in "My albums". */
+    val editorAlbumMedia: StateFlow<List<MediaItemEntity>> = _editingMedia
+        .map { it?.albumId }
+        .distinctUntilChanged()
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else repository.observeMediaForAlbum(id) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** The same media in the order in which the wallpaper shows them, followed by the arrows of the editor. */
+    val editorQueue: StateFlow<List<MediaItemEntity>> = _editingMedia
+        .map { it?.albumId }
+        .distinctUntilChanged()
+        .flatMapLatest { id ->
+            if (id == null) {
+                flowOf(emptyList())
+            } else {
+                combine(repository.observeMediaForAlbum(id), repository.observeQueueOrder(id)) { media, order ->
+                    val byId = media.associateBy { it.id }
+                    order.mapNotNull { byId[it] }.ifEmpty { media }
+                }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Tells apart the several places of a favorite in [editorQueue]. */
+    private val _editorQueueAnchor = MutableStateFlow(0)
+    val editorQueueAnchor: StateFlow<Int> = _editorQueueAnchor.asStateFlow()
+
+    private val _editorOnlyUnframed = MutableStateFlow(false)
+    val editorOnlyUnframed: StateFlow<Boolean> = _editorOnlyUnframed.asStateFlow()
+
+    /** The media edited just before the current one, whose effects are the most likely to be reused. */
+    private val _previousEditedMediaId = MutableStateFlow<Long?>(null)
+    val previousEditedMediaId: StateFlow<Long?> = _previousEditedMediaId.asStateFlow()
+
+    val albumCovers: StateFlow<Map<Long, MediaItemEntity>> = repository.albumCoversFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    private val _homePreview = MutableStateFlow<ScreenPreview?>(null)
+    val homePreview: StateFlow<ScreenPreview?> = _homePreview.asStateFlow()
+
+    /** Null when the lock screen simply follows the home screen. */
+    private val _lockPreview = MutableStateFlow<ScreenPreview?>(null)
+    val lockPreview: StateFlow<ScreenPreview?> = _lockPreview.asStateFlow()
+    private var previewJob: Job? = null
+
     private val _hasUnsavedDraftChanges = MutableStateFlow(false)
     val hasUnsavedDraftChanges: StateFlow<Boolean> = _hasUnsavedDraftChanges.asStateFlow()
 
@@ -169,10 +245,35 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             refreshPersistedReadUris()
             val active = repository.ensureDefaultAlbum()
             _selectedAlbumId.value = active.id
-            // Sync folders on app open without modifying the queue order
-            runSync(active.id, showWhenZero = false)
+            val mergedCount = repository.unifyCustomizationsOnce()
+            if (mergedCount > 0) {
+                _backupFeedback.value = BackupFeedbackDialogState(
+                    title = app.getString(R.string.customizations_unified_title),
+                    message = app.getString(R.string.customizations_unified_message, mergedCount),
+                )
+            }
+            // Sync folders on app open; the queue order only changes if the user opted in
+            runSync(active.id, showWhenZero = false, isAutomatic = true)
+            if (repository.settingsFlow.first().reshuffleOnServiceRestart) {
+                repository.reshuffleUpcomingActiveAlbum(forceFullCycle = false)
+            }
             selectCurrentLiveMediaForEditing()
             refreshQueueSnapshot()
+        }
+
+        viewModelScope.launch {
+            _selectedAlbumId.collect { app.albumAutoSync.openedAlbumId.value = it }
+        }
+
+        viewModelScope.launch {
+            app.albumAutoSync.changes.collect { result ->
+                if (result.albumId == _selectedAlbumId.value) {
+                    _lastSyncSummary.value = formatSyncMessage(result, showWhenZero = false)
+                }
+                reconcileEditingMediaIfDeleted()
+                refreshQueueSnapshot()
+                refreshScreenPreviews()
+            }
         }
 
         // Keep queue snapshot updated live whenever the displayed wallpaper changes
@@ -183,6 +284,104 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .collect {
                     refreshQueueSnapshot()
                 }
+        }
+
+        viewModelScope.launch {
+            combine(
+                runtimeStatus.map { it.currentMediaId },
+                repository.settingsFlow.map { it.lockScreenAlbumId },
+                repository.albumSummariesFlow.map { list -> list.map { Triple(it.id, it.isActive, it.totalMediaCount) } },
+            ) { mediaId, lockAlbumId, albums -> Triple(mediaId, lockAlbumId, albums) }
+                .distinctUntilChanged()
+                .collect { refreshScreenPreviews() }
+        }
+    }
+
+    fun refreshScreenPreviews() {
+        previewJob?.cancel()
+        previewJob = viewModelScope.launch {
+            lastSaveJob?.join()
+            val currentSettings = repository.settingsFlow.first()
+            val activeId = repository.getActiveAlbumId()
+            val home = runtimeStatus.value.currentMediaId
+                ?.let { repository.getMediaById(it) }
+                ?.takeIf { it.albumId == activeId }
+                ?: repository.getCurrentOrStartActiveMedia()
+            val lock = currentSettings.lockScreenAlbumId?.let { repository.getCurrentLockScreenMedia(it) }
+            _homePreview.value = home?.let { ScreenPreview(it, repository.resolveVisualConfig(it, currentSettings)) }
+            _lockPreview.value = lock?.let { ScreenPreview(it, repository.resolveVisualConfig(it, currentSettings)) }
+        }
+    }
+
+    fun useAlbumOn(target: WallpaperTarget, albumId: Long) {
+        when (target) {
+            WallpaperTarget.HOME -> activateAlbum(albumId)
+            WallpaperTarget.LOCK -> setLockScreenAlbumId(albumId)
+        }
+    }
+
+    fun setLockScreenFollowsHome(follows: Boolean) {
+        viewModelScope.launch {
+            setLockScreenAlbumId(if (follows) null else repository.getActiveAlbumId())
+        }
+    }
+
+    /** Puts a folder, or hand-picked files, in an album of their own and shows it on [target]. */
+    fun usePhotosOn(target: WallpaperTarget, folder: Uri?, files: List<Uri>) {
+        if (folder == null && files.isEmpty()) return
+        viewModelScope.launch {
+            _isSyncing.value = true
+            try {
+                val name = app.getString(
+                    R.string.album_name_from_photos,
+                    DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date()),
+                )
+                // The empty album of a fresh install is filled rather than left behind
+                val emptyAlbum = albums.value.firstOrNull { it.sourceCount == 0 && it.isActive }
+                    ?.takeIf { target == WallpaperTarget.HOME }
+                val albumId = emptyAlbum?.id ?: repository.createAlbum(name = name, activate = false)
+                val result = if (folder != null) {
+                    repository.addFolderSource(albumId, folder, includeSubfolders = true)
+                } else {
+                    repository.addFileSources(albumId, files)
+                }
+                val folderName = if (folder != null) {
+                    repository.observeSources(albumId).first().firstOrNull()?.displayName
+                } else {
+                    null
+                }
+                // Never replaces a name typed by the user
+                if (emptyAlbum == null || emptyAlbum.name in LEGACY_DEFAULT_ALBUM_NAMES ||
+                    emptyAlbum.name == app.getString(R.string.album_default_name)
+                ) {
+                    repository.renameAlbum(albumId, folderName?.takeIf { it.isNotBlank() } ?: name)
+                }
+                if (result.totalCount == 0 && emptyAlbum == null) {
+                    // Nothing to show: do not leave the album just created behind
+                    repository.deleteAlbumWithBackup(albumId).second?.let { repository.commitDeletionCleanup(it) }
+                } else {
+                    _selectedAlbumId.value = albumId
+                }
+                refreshPersistedReadUris()
+                _lastSyncSummary.value = formatSyncMessage(result, showWhenZero = true)
+                when {
+                    result.totalCount == 0 -> emitActionFeedback(app.getString(R.string.feedback_no_photos_found))
+                    emptyAlbum != null -> commandBus.send(WallpaperCommand.ReloadActiveAlbum)
+                    else -> useAlbumOn(target, albumId)
+                }
+                refreshQueueSnapshot()
+                refreshScreenPreviews()
+            } finally {
+                _isSyncing.value = false
+            }
+        }
+    }
+
+    /** Stops or resumes the automatic changes of the home screen; videos keep playing. */
+    fun setRotationEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setTimerPaused(!enabled)
+            if (enabled) commandBus.send(WallpaperCommand.SetTimerPaused(false))
         }
     }
 
@@ -198,9 +397,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun createAlbum(name: String) {
+    fun createAlbum(name: String, target: WallpaperTarget) {
         viewModelScope.launch {
-            val id = repository.createAlbum(name = name, activate = true)
+            val id = repository.createAlbum(name = name, activate = target == WallpaperTarget.HOME)
+            if (target == WallpaperTarget.LOCK) setLockScreenAlbumId(id)
             _selectedAlbumId.value = id
             refreshQueueSnapshot()
         }
@@ -561,6 +761,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun reportProblem(message: String) = emitActionFeedback(message)
+
     fun reportSyncNote(message: String) {
         _lastSyncSummary.value = message
     }
@@ -626,12 +828,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _editProtectedNoticeToken.value = null
     }
 
-    private fun emitActionFeedback(message: String) {
+    private fun emitActionFeedback(message: String, onUndo: (() -> Unit)? = null) {
         actionFeedbackTimeoutJob?.cancel()
         val token = ++actionFeedbackSeq
-        _actionFeedback.value = ActionFeedback(token = token, message = message)
+        _actionFeedback.value = ActionFeedback(token = token, message = message, onUndo = onUndo)
         actionFeedbackTimeoutJob = viewModelScope.launch {
-            delay(ACTION_FEEDBACK_DURATION_MS)
+            delay(if (onUndo != null) UNDOABLE_FEEDBACK_DURATION_MS else ACTION_FEEDBACK_DURATION_MS)
             if (_actionFeedback.value?.token == token) {
                 _actionFeedback.value = null
             }
@@ -645,99 +847,183 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectMediaForEditing(media: MediaItemEntity) {
-        viewModelScope.launch {
-            val fresh = repository.getMediaById(media.id) ?: media
-            val resolved = repository.resolveVisualConfig(fresh, settings.value)
-            clearUndoHistory(resolved.framing, resolved.filters)
-            _isManuallyPickedMedia.value = true
-            _editingMedia.value = fresh
-            _draftVisualConfig.value = resolved
-            dismissEditProtectedNotice()
+        openInEditor(media.id, manuallyPicked = true) { repository.getMediaById(media.id) ?: media }
+    }
+
+    private fun selectQueueIndexForEditing(index: Int, media: MediaItemEntity) {
+        _editorQueueAnchor.value = index
+        openInEditor(media.id, manuallyPicked = true, keepsQueueAnchor = true) {
+            repository.getMediaById(media.id) ?: media
         }
     }
 
     fun selectCurrentLiveMediaForEditing() {
-        viewModelScope.launch {
-            val liveId = runtimeStatus.value.currentMediaId
-            val liveMedia = if (liveId != null) repository.getMediaById(liveId) else null
-            val fallback = liveMedia
+        openInEditor(requestedId = null, manuallyPicked = false) {
+            runtimeStatus.value.currentMediaId?.let { repository.getMediaById(it) }
                 ?: repository.getCurrentOrStartActiveMedia()
                 ?: selectedAlbumMedia.value.firstOrNull()
-            val resolved = if (fallback != null) {
-                repository.resolveVisualConfig(fallback, settings.value)
+        }
+    }
+
+    /** Saves what is pending, then loads another media. A quicker request replaces the one still loading. */
+    private fun openInEditor(
+        requestedId: Long?,
+        manuallyPicked: Boolean,
+        keepsQueueAnchor: Boolean = false,
+        find: suspend () -> MediaItemEntity?,
+    ) {
+        pendingSelectionId = requestedId
+        selectionJob?.cancel()
+        selectionJob = viewModelScope.launch {
+            flushDraft()?.join()
+            val media = find()
+            val currentSettings = repository.settingsFlow.first()
+            val resolved = if (media != null) {
+                repository.resolveVisualConfig(media, currentSettings)
             } else {
-                EffectiveVisualConfig(settings.value.globalFraming, settings.value.globalFilters)
+                EffectiveVisualConfig(currentSettings.globalFraming, currentSettings.globalFilters)
             }
-            clearUndoHistory(resolved.framing, resolved.filters)
-            _isManuallyPickedMedia.value = false
-            _editingMedia.value = fallback
-            _draftVisualConfig.value = resolved
+            val queuePosition = if (media != null && !keepsQueueAnchor) {
+                repository.getQueuePosition(media.albumId)
+            } else {
+                null
+            }
+            // Edits made on the previous media while this one was loading
+            flushDraft()
+            val previousId = _editingMedia.value?.id
+            if (previousId != null && previousId != media?.id) _previousEditedMediaId.value = previousId
+            _isManuallyPickedMedia.value = manuallyPicked
+            if (queuePosition != null) _editorQueueAnchor.value = queuePosition
+            _editingMedia.value = media
+            pendingSelectionId = null
+            resetDraftTo(media, resolved)
             dismissEditProtectedNotice()
         }
     }
 
-    fun updateDraftFraming(framing: FramingConfig, isContinuousGesture: Boolean = false) {
+    /** Makes [resolved], the stored state of [media], the starting point of the editor. */
+    private fun resetDraftTo(media: MediaItemEntity?, resolved: EffectiveVisualConfig) {
+        clearUndoHistory(resolved.framing, resolved.filters)
+        openedState = OpenedState(
+            config = resolved.framing to resolved.filters,
+            framingJson = media?.framingOverrideJson,
+            filterJson = media?.filterOverrideJson,
+        )
+        _draftVisualConfig.value = resolved
+    }
+
+    fun setEditorOnlyUnframed(enabled: Boolean) {
+        _editorOnlyUnframed.value = enabled
+        val current = _editingMedia.value ?: return
+        if (enabled && EditorNavigation.isFramed(current)) goToNeighborMedia(forward = true)
+    }
+
+    fun goToNeighborMedia(forward: Boolean) {
+        val queue = editorQueue.value
+        val currentId = pendingSelectionId ?: _editingMedia.value?.id
+        val index = EditorNavigation.neighborInQueue(
+            queue = queue,
+            current = EditorNavigation.occurrenceNear(queue, currentId, _editorQueueAnchor.value),
+            forward = forward,
+            onlyUnframed = _editorOnlyUnframed.value,
+        ) ?: return
+        selectQueueIndexForEditing(index, queue[index])
+    }
+
+    /** Everything back to zero (framing, crop and effects), as a single undoable step. */
+    fun resetWholeDraft() = changeDraft(FramingConfig(), FilterConfig(), isContinuousGesture = false)
+
+    fun copyFiltersFrom(media: MediaItemEntity) {
+        viewModelScope.launch {
+            val source = repository.getMediaById(media.id) ?: return@launch
+            updateDraftFilters(repository.resolveVisualConfig(source, settings.value).filters)
+        }
+    }
+
+    fun copyFiltersTo(mediaIds: Set<Long>) {
+        val filters = _draftVisualConfig.value.filters
+        if (mediaIds.isEmpty()) return
+        viewModelScope.launch {
+            val previous = repository.copyFiltersToMedia(mediaIds, filters)
+            emitActionFeedback(
+                message = app.resources.getQuantityString(
+                    R.plurals.feedback_effects_copied,
+                    mediaIds.size,
+                    mediaIds.size,
+                ),
+                onUndo = { viewModelScope.launch { repository.restoreFilterOverrides(previous) } },
+            )
+        }
+    }
+
+    fun updateDraftFraming(framing: FramingConfig, isContinuousGesture: Boolean = false) =
+        changeDraft(framing, _draftVisualConfig.value.filters, isContinuousGesture)
+
+    fun updateDraftFilters(filters: FilterConfig, isContinuousGesture: Boolean = false) =
+        changeDraft(_draftVisualConfig.value.framing, filters, isContinuousGesture)
+
+    private fun changeDraft(framing: FramingConfig, filters: FilterConfig, isContinuousGesture: Boolean) {
         val current = _draftVisualConfig.value
-        if (current.framing == framing) return
+        if (current.framing == framing && current.filters == filters) return
         recordUndoCheckpoint(current.framing, current.filters, isContinuousGesture)
         draftRedoStack.clear()
         _redoCount.value = 0
-        val next = current.copy(framing = framing)
-        _draftVisualConfig.value = next
-        _hasUnsavedDraftChanges.value =
-            (next.framing != savedDraftBaseline.first || next.filters != savedDraftBaseline.second)
+        showDraft(framing, filters)
     }
 
-    fun updateDraftFilters(filters: FilterConfig, isContinuousGesture: Boolean = false) {
-        val current = _draftVisualConfig.value
-        if (current.filters == filters) return
-        recordUndoCheckpoint(current.framing, current.filters, isContinuousGesture)
-        draftRedoStack.clear()
-        _redoCount.value = 0
-        val next = current.copy(filters = filters)
-        _draftVisualConfig.value = next
-        _hasUnsavedDraftChanges.value =
-            (next.framing != savedDraftBaseline.first || next.filters != savedDraftBaseline.second)
-    }
-
-    fun undoLastDraftEdit() {
-        if (draftUndoStack.isEmpty()) return
-        val current = _draftVisualConfig.value
-        if (draftRedoStack.size >= MAX_UNDO_STEPS) {
-            draftRedoStack.removeFirst()
+    private fun showDraft(framing: FramingConfig, filters: FilterConfig) {
+        _draftVisualConfig.value = _draftVisualConfig.value.copy(framing = framing, filters = filters)
+        _hasUnsavedDraftChanges.value = (framing to filters) != savedDraftBaseline
+        // From here on, the wallpaper changing in the background must not replace this media
+        _isManuallyPickedMedia.value = true
+        autoSaveJob?.cancel()
+        autoSaveJob = viewModelScope.launch {
+            delay(AUTO_SAVE_DELAY_MS)
+            flushDraft()
         }
-        draftRedoStack.addLast(current.framing to current.filters)
-        val (prevFraming, prevFilters) = draftUndoStack.removeLast()
+    }
+
+    /** Saves pending edits right away. @return the running save, if any. */
+    fun flushDraft(): Job? {
+        val media = _editingMedia.value
+        if (media == null || !_hasUnsavedDraftChanges.value) return lastSaveJob
+        val config = _draftVisualConfig.value.let { it.framing to it.filters }
+        val opened = openedState
+        savedDraftBaseline = config
+        _hasUnsavedDraftChanges.value = false
+        return viewModelScope.launch {
+            // Must complete even when the screen is being closed
+            withContext(NonCancellable) {
+                saveMutex.withLock {
+                    if (opened != null && config == opened.config) {
+                        repository.restoreMediaVisualOverride(media.id, opened.framingJson, opened.filterJson)
+                    } else {
+                        repository.saveMediaVisualOverride(media.id, config.first, config.second)
+                    }
+                    val updated = repository.getMediaById(media.id)
+                    if (updated != null && _editingMedia.value?.id == media.id) _editingMedia.value = updated
+                }
+            }
+        }.also { lastSaveJob = it }
+    }
+
+    fun undoLastDraftEdit() = stepThroughHistory(from = draftUndoStack, to = draftRedoStack)
+
+    fun redoLastDraftEdit() = stepThroughHistory(from = draftRedoStack, to = draftUndoStack)
+
+    private fun stepThroughHistory(
+        from: ArrayDeque<Pair<FramingConfig, FilterConfig>>,
+        to: ArrayDeque<Pair<FramingConfig, FilterConfig>>,
+    ) {
+        if (from.isEmpty()) return
+        val current = _draftVisualConfig.value
+        if (to.size >= MAX_UNDO_STEPS) to.removeFirst()
+        to.addLast(current.framing to current.filters)
+        val (framing, filters) = from.removeLast()
         lastContinuousUndoStampMs = 0L
         _undoCount.value = draftUndoStack.size
         _redoCount.value = draftRedoStack.size
-        val next = current.copy(
-            framing = prevFraming,
-            filters = prevFilters,
-        )
-        _draftVisualConfig.value = next
-        _hasUnsavedDraftChanges.value =
-            (next.framing != savedDraftBaseline.first || next.filters != savedDraftBaseline.second)
-    }
-
-    fun redoLastDraftEdit() {
-        if (draftRedoStack.isEmpty()) return
-        val current = _draftVisualConfig.value
-        if (draftUndoStack.size >= MAX_UNDO_STEPS) {
-            draftUndoStack.removeFirst()
-        }
-        draftUndoStack.addLast(current.framing to current.filters)
-        val (nextFraming, nextFilters) = draftRedoStack.removeLast()
-        lastContinuousUndoStampMs = 0L
-        _undoCount.value = draftUndoStack.size
-        _redoCount.value = draftRedoStack.size
-        val next = current.copy(
-            framing = nextFraming,
-            filters = nextFilters,
-        )
-        _draftVisualConfig.value = next
-        _hasUnsavedDraftChanges.value =
-            (next.framing != savedDraftBaseline.first || next.filters != savedDraftBaseline.second)
+        showDraft(framing, filters)
     }
 
     private fun recordUndoCheckpoint(
@@ -781,52 +1067,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _hasUnsavedDraftChanges.value = false
     }
 
-    fun saveDraftForCurrentMedia() {
-        val media = _editingMedia.value ?: return
-        val draft = _draftVisualConfig.value
-        viewModelScope.launch {
-            repository.saveMediaVisualOverride(
-                mediaId = media.id,
-                framing = draft.framing,
-                filters = draft.filters,
-            )
-            val updated = repository.getMediaById(media.id) ?: media
-            _editingMedia.value = updated
-            savedDraftBaseline = draft.framing to draft.filters
-            _hasUnsavedDraftChanges.value = false
-            _draftVisualConfig.value = draft.copy(
-                framingOrigin = ConfigOrigin.MEDIA,
-                filterOrigin = ConfigOrigin.MEDIA,
-            )
-            emitActionFeedback(app.getString(R.string.feedback_saved_for_media))
-        }
-    }
-
     /**
-     * Saves any pending edits on the currently edited media, places it immediately after the
-     * current wallpaper (and right before the upcoming one) in the queue without duplicates,
-     * and applies it immediately on the desktop.
+     * Places the currently edited media immediately after the current wallpaper (and right before the
+     * upcoming one) in the queue without duplicates, and applies it immediately on the desktop.
      */
     fun startFromEditingMediaNow() {
         val media = _editingMedia.value ?: return
-        val draft = _draftVisualConfig.value
         viewModelScope.launch {
-            if (_hasUnsavedDraftChanges.value ||
-                draft.framingOrigin == ConfigOrigin.MEDIA ||
-                draft.filterOrigin == ConfigOrigin.MEDIA
-            ) {
-                repository.saveMediaVisualOverride(
-                    mediaId = media.id,
-                    framing = draft.framing,
-                    filters = draft.filters,
-                )
-            }
-            val updated = repository.getMediaById(media.id) ?: media
-            repository.startFromMediaNow(updated)
-            _editingMedia.value = updated
+            flushDraft()?.join()
+            repository.startFromMediaNow(repository.getMediaById(media.id) ?: media)
             _isManuallyPickedMedia.value = false
-            savedDraftBaseline = draft.framing to draft.filters
-            _hasUnsavedDraftChanges.value = false
             dismissEditProtectedNotice()
             delay(120L)
             refreshQueueSnapshot()
@@ -834,42 +1084,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Back to the settings of the album. Undo brings the customization back. */
     fun resetCurrentMediaOverride() {
         val media = _editingMedia.value ?: return
-        val current = _draftVisualConfig.value
-        recordUndoCheckpoint(current.framing, current.filters, isContinuousGesture = false)
-        draftRedoStack.clear()
-        _redoCount.value = 0
         viewModelScope.launch {
+            flushDraft()?.join()
+            val before = _draftVisualConfig.value
             repository.clearMediaVisualOverride(media.id)
-            val updated = repository.getMediaById(media.id) ?: media
-            val resolved = repository.resolveVisualConfig(updated, settings.value)
-            _editingMedia.value = updated
-            savedDraftBaseline = resolved.framing to resolved.filters
-            _hasUnsavedDraftChanges.value = false
-            _draftVisualConfig.value = resolved
+            reloadEditedMedia(media.id, undoTo = before)
             emitActionFeedback(app.getString(R.string.feedback_media_override_removed))
         }
     }
 
     fun applyDraftToSelectedAlbum(clearIndividualOverrides: Boolean) {
-        val albumId = _editingMedia.value?.albumId ?: _selectedAlbumId.value ?: return
+        val media = _editingMedia.value
+        val albumId = media?.albumId ?: _selectedAlbumId.value ?: return
         val draft = _draftVisualConfig.value
         viewModelScope.launch {
+            flushDraft()?.join()
             repository.applyVisualConfigToAlbum(
                 albumId = albumId,
                 framing = draft.framing,
                 filters = draft.filters,
                 clearPerMediaOverrides = clearIndividualOverrides,
             )
-            _editingMedia.value?.let { current ->
-                val fresh = repository.getMediaById(current.id) ?: current
-                val resolved = repository.resolveVisualConfig(fresh, settings.value)
-                _editingMedia.value = fresh
-                savedDraftBaseline = resolved.framing to resolved.filters
-                _hasUnsavedDraftChanges.value = false
-                _draftVisualConfig.value = resolved
-            }
+            if (media != null) reloadEditedMedia(media.id, undoTo = null)
             val message = if (clearIndividualOverrides) {
                 app.getString(R.string.feedback_applied_album_overwrite)
             } else {
@@ -879,12 +1118,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Reads the edited media again after its stored settings were changed otherwise than by editing it. */
+    private suspend fun reloadEditedMedia(mediaId: Long, undoTo: EffectiveVisualConfig?) {
+        val updated = repository.getMediaById(mediaId) ?: return
+        val resolved = repository.resolveVisualConfig(updated, repository.settingsFlow.first())
+        if (_editingMedia.value?.id != mediaId) return
+        _editingMedia.value = updated
+        resetDraftTo(updated, resolved)
+        if (undoTo != null) recordUndoCheckpoint(undoTo.framing, undoTo.filters, isContinuousGesture = false)
+    }
+
     fun saveDraftAsGlobalDefault() {
         val draft = _draftVisualConfig.value
         viewModelScope.launch {
+            flushDraft()?.join()
             repository.saveGlobalVisualConfig(draft.framing, draft.filters)
-            savedDraftBaseline = draft.framing to draft.filters
-            _hasUnsavedDraftChanges.value = false
             emitActionFeedback(app.getString(R.string.feedback_saved_global_default))
         }
     }
@@ -1021,10 +1269,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private suspend fun runSync(albumId: Long, showWhenZero: Boolean) {
+    private suspend fun runSync(albumId: Long, showWhenZero: Boolean, isAutomatic: Boolean = false) {
         _isSyncing.value = true
         try {
-            val result = repository.syncAlbum(albumId)
+            val result = repository.syncAlbum(albumId, isAutomatic)
             val msg = formatSyncMessage(result, showWhenZero = showWhenZero)
             if (msg != null) {
                 _lastSyncSummary.value = msg
@@ -1058,6 +1306,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             parts.add(app.getString(resId, result.removedCount))
         }
 
+        if (result.unavailableSourceCount > 0) {
+            parts.add(
+                app.resources.getQuantityString(
+                    R.plurals.sync_sources_unavailable,
+                    result.unavailableSourceCount,
+                    result.unavailableSourceCount,
+                )
+            )
+        }
+
         return when {
             parts.isNotEmpty() -> app.getString(
                 R.string.sync_summary_with_total,
@@ -1070,9 +1328,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     companion object {
+        /** Names given to the first album before 1.5.1, in both languages. */
+        private val LEGACY_DEFAULT_ALBUM_NAMES = setOf("Mon album", "My Album")
+
         private const val MAX_UNDO_STEPS = 30
         private const val CONTINUOUS_UNDO_DEBOUNCE_MS = 450L
         private const val PAUSE_TOGGLE_DEBOUNCE_MS = 300L
         private const val ACTION_FEEDBACK_DURATION_MS = 2_200L
+        private const val UNDOABLE_FEEDBACK_DURATION_MS = 6_000L
+        private const val AUTO_SAVE_DELAY_MS = 600L
     }
 }

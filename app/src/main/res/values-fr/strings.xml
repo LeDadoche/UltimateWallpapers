@@ -18,15 +18,12 @@
     <!-- Common actions & labels -->
     <string name="action_undo">Annuler</string>
     <string name="action_redo">Rétablir</string>
-    <string name="action_save">Enregistrer</string>
     <string name="action_apply">Appliquer</string>
     <string name="action_refresh">Actualiser</string>
     <string name="action_cancel">Annuler</string>
     <string name="action_delete">Supprimer</string>
     <string name="action_resume">Reprendre</string>
     <string name="action_pause">Pause</string>
-    <string name="action_customize">Personnaliser</string>
-    <string name="action_queue">File d\'attente</string>
     <string name="action_set_live_wallpaper">Définir comme fond d\'écran animé</string>
     <string name="action_view_queue">Voir la file d\'attente</string>
     <string name="action_grant_access">Autoriser l\'accès</string>
@@ -41,21 +38,20 @@
     <string name="cd_decrease">Diminuer</string>
     <string name="cd_increase">Augmenter</string>
     <string name="album_default_label">Album</string>
-    <string name="album_default_name">Mon album</string>
+    <string name="album_default_name">Album</string>
     <string name="album_new_default_name">Nouvel album</string>
     <string name="album_imported_default_name">Album importé</string>
 
     <!-- Navigation -->
-    <string name="nav_albums">Albums</string>
-    <string name="nav_customize">Personnalisation</string>
-    <string name="nav_settings">Paramètres</string>
+    <string name="nav_settings">Réglages</string>
 
     <!-- Feedback & errors -->
     <string name="snackbar_edit_protected_message">Mode édition : aperçu figé</string>
     <string name="snackbar_album_deleted">Album « %1$s » supprimé</string>
     <string name="snackbar_folder_deleted">Dossier « %1$s » retiré</string>
     <string name="snackbar_file_deleted">Fichier « %1$s » retiré</string>
-    <string name="feedback_saved_for_media">Personnalisation enregistrée pour ce média</string>
+    <string name="customizations_unified_title">Personnalisations réunies</string>
+    <string name="customizations_unified_message">%1$d média(s) avaient des personnalisations différentes selon l\'album. La plus ancienne est maintenant utilisée partout.\n\nUne sauvegarde de l\'état précédent est dans Téléchargements : UltimateWallpapers-avant-fusion.json</string>
     <string name="feedback_applied_now">Appliqué maintenant sur le fond d\'écran</string>
     <string name="feedback_media_override_removed">Personnalisation du média supprimée</string>
     <string name="feedback_applied_album">Appliqué à tout l\'album</string>
@@ -68,6 +64,11 @@
     <string name="sync_new_videos_many">%1$d nouvelles vidéos détectées</string>
     <string name="sync_removed_one">%1$d supprimé</string>
     <string name="sync_removed_many">%1$d supprimés</string>
+    <plurals name="sync_sources_unavailable">
+        <item quantity="one">%1$d source inaccessible, ses médias sont conservés</item>
+        <item quantity="many">%1$d sources inaccessibles, leurs médias sont conservés</item>
+        <item quantity="other">%1$d sources inaccessibles, leurs médias sont conservés</item>
+    </plurals>
     <string name="sync_summary_with_total">%1$s (total : %2$d)</string>
     <string name="sync_up_to_date">Synchronisé · aucun changement (%1$d médias)</string>
     <string name="error_save_picker_unavailable">Sélecteur d\'enregistrement système indisponible.</string>
@@ -87,7 +88,7 @@
     <string name="dialog_delete_album_message">L\'album sera retiré de l\'application (annulable pendant 5 s). Les photos et vidéos enregistrées sur l\'appareil ne seront jamais supprimées.</string>
 
     <!-- Albums tab -->
-    <string name="albums_section_title">Mes albums</string>
+    <string name="albums_section_title">Albums</string>
     <string name="albums_new_button">Nouvel album</string>
     <string name="albums_chip_label">%1$s (%2$d)</string>
     <string name="cd_active_album">Album actif</string>
@@ -96,9 +97,16 @@
     <string name="cd_export_album">Exporter cet album</string>
     <string name="cd_rename_album">Renommer l\'album</string>
     <string name="cd_delete_album">Supprimer l\'album</string>
-    <string name="albums_activate_button">Activer cet album sur le fond d\'écran</string>
-    <string name="albums_active_badge">Album actif sur le fond d\'écran</string>
-    <string name="albums_lockscreen_badge">Verrouillage</string>
+    <string name="album_use_on_title">Utiliser cet album sur</string>
+    <string name="album_use_on_home">Écran d\'accueil</string>
+    <string name="album_use_on_lock">Écran de verrouillage</string>
+    <string name="album_use_on_this_album">Cet album est utilisé</string>
+    <string name="album_use_on_currently">Actuellement : %1$s</string>
+    <string name="album_use_on_same_as_home">Identique à l\'accueil</string>
+    <string name="album_use_on_apply">Appliquer</string>
+    <string name="album_use_on_follow_home">Comme l\'accueil</string>
+    <string name="wallpaper_partly_applied">Android n\'utilise l\'appli que sur un des deux écrans. Ouvrir le sélecteur et choisir « Écrans d\'accueil et de verrouillage » : une seule fois suffit.</string>
+    <string name="wallpaper_picker_hint">Si Android le demande, choisir « Écrans d\'accueil et de verrouillage ». À faire une seule fois : les albums se choisissent ensuite dans l\'appli.</string>
     <string name="albums_add_folder">Dossier</string>
     <string name="albums_add_files">Fichiers</string>
     <string name="albums_refresh_button">Rafraîchir les dossiers maintenant</string>
@@ -106,14 +114,6 @@
     <string name="albums_sources_header">Dossiers et fichiers liés (%1$d)</string>
     <string name="albums_sources_hint">Appuyer sur un dossier pour parcourir ses médias · Maintenir un fichier pour l\'aperçu</string>
     <string name="albums_sources_empty">Aucune source ajoutée. Ajouter un ou plusieurs dossiers (ou des fichiers individuels) via le sélecteur de fichiers Android.</string>
-
-    <!-- Wallpaper status card -->
-    <string name="status_not_applied">Fond d\'écran animé non appliqué</string>
-    <string name="status_paused">Fond d\'écran animé en pause</string>
-    <string name="status_active_2x">Fond d\'écran animé actif (×2)</string>
-    <string name="status_active">Fond d\'écran animé actif</string>
-    <string name="status_cycle_progress">%1$d/%2$d</string>
-    <string name="status_media_type_prefix">%1$s ·</string>
 
     <!-- Source item card -->
     <string name="source_access_required">Accès au dossier requis</string>
@@ -147,16 +147,9 @@
     <string name="settings_long_video_cut">À la fin du minuteur : changer immédiatement</string>
     <string name="settings_lockscreen_video_title">Vidéo sur l\'écran de verrouillage</string>
     <string name="settings_lockscreen_video_desc">Lire tant que l\'écran verrouillé est allumé (minuteur toujours figé)</string>
-    <string name="settings_lockscreen_album_title">Album de l\'écran de verrouillage</string>
-    <string name="settings_lockscreen_album_desc">Utiliser un album distinct sur l\'écran de verrouillage. Un album d\'un seul média reste fixe sans zoom automatique du système.</string>
-    <string name="settings_lockscreen_album_same_as_home">Même que l\'accueil</string>
-    <string name="settings_lockscreen_album_empty_hint">Cet album ne contient aucun média pour le moment. Le fond d\'accueil reste affiché tant qu\'il est vide.</string>
-    <string name="settings_lockscreen_rotation_title">Changement sur l\'écran de verrouillage</string>
     <string name="settings_lockscreen_rotation_on_lock">À chaque verrouillage</string>
-    <string name="settings_lockscreen_rotation_follow_timer">Au rythme du minuteur</string>
-    <string name="settings_lockscreen_rotation_fixed">Fixe (manuel)</string>
-    <string name="settings_reshuffle_on_restart_title">Mélanger la suite au redémarrage</string>
-    <string name="settings_reshuffle_on_restart_desc">Remélange les fonds d\'écran à venir après un redémarrage du téléphone ou du service, sans interrompre le média en cours.</string>
+    <string name="settings_reshuffle_on_restart_title">Mélanger la suite au démarrage</string>
+    <string name="settings_reshuffle_on_restart_desc">Remélange les fonds d\'écran à venir à chaque ouverture de l\'appli et après un redémarrage du téléphone. Désactivé, l\'ordre ne bouge pas et les nouveaux médias se glissent dans la file.</string>
     <string name="settings_favorite_frequency_title">Fréquence des favoris</string>
     <string name="settings_favorite_frequency_desc">Les favoris peuvent apparaître plusieurs fois par cycle, sans jamais se suivre directement.</string>
     <string name="settings_favorite_weight_chip">×%1$d</string>
@@ -181,18 +174,13 @@
     <string name="settings_about_footer" formatted="false">GNU GPLv3 · 100 % hors ligne · Aucune permission réseau · Dossiers sélectionnés uniquement</string>
 
     <!-- Rotation timer -->
-    <string name="timer_title">Minuteur de rotation</string>
-    <string name="timer_saved_cd">Enregistré</string>
-    <string name="timer_desc">Actif tant que l\'écran est déverrouillé (y compris dans une application, sans modifier les couleurs du système). Pause complète écran éteint ou verrouillé.</string>
-    <string name="timer_unit_seconds">Secondes</string>
-    <string name="timer_unit_minutes">Minutes</string>
-    <string name="timer_unit_hours">Heures</string>
+    <string name="timer_desc">Compte seulement quand le téléphone est déverrouillé. Le changement attend le retour sur l\'accueil.</string>
+    <string name="timer_unit_seconds">sec</string>
+    <string name="timer_unit_minutes">min</string>
+    <string name="timer_unit_hours">h</string>
     <string name="timer_unit_seconds_short">%1$d s</string>
     <string name="timer_unit_minutes_short">%1$d min</string>
     <string name="timer_unit_hours_short">%1$d h</string>
-    <string name="timer_duration_min_sec">%1$d min %2$d s</string>
-    <string name="timer_duration_hour_min">%1$d h %2$d min</string>
-    <string name="timer_duration_hour_min_sec">%1$d h %2$d min %3$d s</string>
     <string name="timer_battery_warning">Un changement très fréquent peut augmenter la consommation de batterie.</string>
 
     <!-- Queue bottom sheet -->
@@ -250,48 +238,23 @@
     <string name="backup_import_line_empty">Aucun élément sélectionné pour l\'import.</string>
 
     <!-- Onglet Personnalisation / éditeur de cadrage -->
-    <string name="framing_no_media_selected">Aucun média sélectionné</string>
     <string name="framing_no_media_short">Aucun média</string>
-    <string name="framing_origin_custom">Personnalisé</string>
-    <string name="framing_origin_album">Album « %1$s »</string>
-    <string name="framing_origin_global">Global</string>
-    <string name="framing_media_meta">%1$s · %2$s</string>
-    <string name="framing_action_choose">Choisir</string>
     <string name="framing_preview_size_s">S</string>
     <string name="framing_preview_size_m">M</string>
     <string name="framing_preview_size_l">L</string>
-    <string name="framing_action_floating">Flottant</string>
-    <string name="cd_framing_floating_preview">Passer en fenêtre flottante</string>
     <string name="cd_framing_expand_fullscreen">Agrandir l\'aperçu en plein écran</string>
-    <string name="framing_floating_preview_active">Fenêtre flottante active</string>
-    <string name="framing_action_pin">Épingler</string>
     <string name="framing_parallax_page_start">P1</string>
     <string name="framing_parallax_page_end">P3</string>
-    <string name="framing_action_current_wallpaper">Fond en cours</string>
-    <string name="framing_action_reset_framing">Réinitialiser le cadrage</string>
-    <string name="framing_action_reset_short">Réinitialiser</string>
     <string name="framing_action_collapse">Réduire</string>
 
     <string name="framing_tab_framing">Cadrage</string>
-    <string name="framing_tab_crop">Rognage</string>
-    <string name="framing_tab_backdrop">Fond</string>
-    <string name="framing_tab_filters">Filtres</string>
     <string name="framing_tab_transitions">Transitions</string>
 
-    <string name="crop_action_reset">Réinitialiser le rognage</string>
-    <string name="crop_preview_with_effects">Aperçu avec les effets</string>
     <string name="crop_edge_top">Haut</string>
     <string name="crop_edge_bottom">Bas</string>
     <string name="crop_edge_left">Gauche</string>
     <string name="crop_edge_right">Droite</string>
-    <string name="crop_edge_value">%1$s · %2$d %%</string>
-    <string name="cd_crop_decrease">Diminuer le rognage %1$s de 1 %%</string>
-    <string name="cd_crop_increase">Augmenter le rognage %1$s de 1 %%</string>
-    <string name="crop_drag_hint">Déplacer les coins ou les bords pour rogner</string>
 
-    <string name="framing_save_confirmed">Enregistré !</string>
-    <string name="framing_save_changes">Enregistrer les modifications</string>
-    <string name="framing_save_for_media">Enregistrer pour ce média</string>
     <string name="framing_start_from_wallpaper">Commencer à partir de ce fond d\'écran</string>
     <string name="framing_apply_to_album">Appliquer à tout l\'album « %1$s »</string>
     <string name="framing_set_global_default">Définir par défaut (global)</string>
@@ -316,33 +279,23 @@
     <string name="transitions_duration_value">%1$d ms</string>
     <string name="transitions_battery_note">Peut utiliser un peu plus de batterie lors du changement.</string>
 
-    <string name="framing_fit_mode_label">Mode d\'ajustement</string>
     <string name="framing_fit_crop">Remplir</string>
     <string name="framing_fit_fit">Ajuster</string>
     <string name="framing_fit_stretch">Étirer</string>
-    <string name="framing_bounds_label">Limites de déplacement (aimantation active)</string>
+    <string name="framing_bounds_label">Limites</string>
     <string name="framing_bounds_free">Libre</string>
-    <string name="framing_bounds_free_default">Libre (défaut)</string>
+    <string name="framing_backdrop_label">Fond</string>
+    <string name="cd_backdrop_open">Ouvrir les réglages du fond</string>
+    <string name="cd_backdrop_close">Refermer les réglages du fond</string>
     <string name="framing_bounds_constrained">Restreint</string>
-    <string name="framing_bounds_constrained_desc">Bloqué aux bords de l\'image et de l\'écran · aimantation douce au centre et aux angles droits.</string>
-    <string name="framing_bounds_free_desc">Déplacement libre au-delà des bords · aimantation douce au centre, au zoom 1× et aux angles 0°/90°.</string>
 
     <string name="framing_zoom_label">Zoom</string>
     <string name="framing_zoom_value">%1$s×</string>
-    <string name="framing_zoom_step">0,01×</string>
-    <string name="cd_framing_zoom_decrease">Zoom −0,01×</string>
-    <string name="cd_framing_zoom_increase">Zoom +0,01×</string>
     <string name="cd_framing_reset_param">Réinitialiser %1$s</string>
-    <string name="framing_offset_x_label">Décalage X</string>
-    <string name="framing_offset_y_label">Décalage Y</string>
-    <string name="framing_offset_step">1 %</string>
-    <string name="cd_framing_offset_decrease">Diminuer %1$s de 1 %%</string>
-    <string name="cd_framing_offset_increase">Augmenter %1$s de 1 %%</string>
-    <string name="framing_rotation_label">Rotation</string>
+    <string name="framing_offset_x_label">Horizontal</string>
+    <string name="framing_offset_y_label">Vertical</string>
     <string name="framing_degrees_value">%1$d°</string>
-    <string name="framing_degrees_positive_value">+%1$d°</string>
     <string name="framing_fit_after_rotation">Ajuster à la hauteur après rotation</string>
-    <string name="framing_fine_angle_label">Angle fin</string>
     <string name="framing_parallax_title">Parallaxe sur les 3 pages</string>
     <string name="framing_parallax_desc">Désactivé par défaut (image fixe). Activer pour faire défiler un panorama.</string>
 
@@ -350,7 +303,6 @@
     <string name="backdrop_mode_solid">Couleur unie</string>
     <string name="backdrop_mode_ambient_blur">Flou ambiant</string>
     <string name="backdrop_ambient_blur_strength">Intensité du flou ambiant</string>
-    <string name="backdrop_quick_palette">Palette rapide</string>
     <string name="backdrop_color_oled_black">Noir OLED</string>
     <string name="backdrop_color_charcoal">Charbon</string>
     <string name="backdrop_color_gray">Gris</string>
@@ -373,9 +325,8 @@
     <string name="filter_brightness_label">Luminosité</string>
     <string name="filter_contrast_label">Contraste</string>
     <string name="filter_saturation_label">Saturation</string>
-    <string name="filter_blur_label">Flou de l\'image</string>
+    <string name="filter_blur_label">Flou</string>
     <string name="filter_vignette_label">Vignettage</string>
-    <string name="filter_reset_all">Réinitialiser tous les filtres</string>
     <string name="format_percent">%1$d %%</string>
 
     <string name="video_trim_title">Découpe vidéo (aperçu en direct)</string>
@@ -409,4 +360,105 @@
     <string name="media_badge_custom">Personnalisé</string>
     <string name="cd_add_favorite">Ajouter aux favoris</string>
     <string name="cd_remove_favorite">Retirer des favoris</string>
+
+    <!-- Home, choice of the wallpaper, editor & settings (simplified interface) -->
+    <string name="cd_back">Retour</string>
+    <string name="home_title">Fonds d\'écran</string>
+    <string name="home_phone_home">Accueil</string>
+    <string name="home_phone_lock">Verrouillage</string>
+    <string name="home_change">Changer de fond</string>
+    <string name="home_not_applied">L\'appli n\'est pas encore définie comme fond d\'écran. Quand Android demande où l\'utiliser, choisir « Écrans d\'accueil et de verrouillage ».</string>
+    <string name="home_next_photo">Photo suivante</string>
+    <string name="home_next_in">Prochaine photo dans %1$s</string>
+    <string name="home_next_on_return">Nouvelle photo au retour sur l\'accueil</string>
+    <string name="home_rotation_paused">Changements en pause</string>
+    <string name="home_rotation_summary">Accueil · %1$s</string>
+    <string name="rotation_never_summary">garde la même photo</string>
+    <string name="rotation_every_minute">change toutes les minutes</string>
+    <string name="rotation_every_hour">change toutes les heures d\'utilisation</string>
+    <string name="rotation_every_day">change toutes les 24 h d\'utilisation</string>
+    <string name="rotation_every_duration">change toutes les %1$s</string>
+    <string name="rotation_never">Jamais</string>
+    <string name="rotation_hourly">Toutes les heures</string>
+    <string name="rotation_daily">Toutes les 24 h</string>
+    <string name="rotation_other">Autre…</string>
+    <string name="rotation_other_value">Autre : %1$s</string>
+    <string name="rotation_with_home">En même temps que l\'accueil</string>
+    <string name="choice_shown_now">Affiché maintenant</string>
+    <string name="choice_frame">Personnaliser</string>
+    <string name="choice_same_as_home">Même fond que l\'accueil</string>
+    <string name="choice_pick_photos">Choisir des photos</string>
+    <string name="choice_or_album">Ou un album existant</string>
+    <string name="choice_new_album">Nouveau</string>
+    <string name="choice_rotation_title">Changer de photo</string>
+    <string name="choice_source_folder">Un dossier</string>
+    <string name="choice_source_folder_desc">Toutes ses photos, y compris celles ajoutées plus tard</string>
+    <string name="choice_source_files">Des photos une par une</string>
+    <string name="choice_source_files_desc">Seulement les photos sélectionnées</string>
+    <string name="album_name_from_photos">Photos du %1$s</string>
+    <string name="feedback_no_photos_found">Aucune photo trouvée, le fond ne change pas</string>
+    <string name="editor_tab_effects">Effets</string>
+    <string name="editor_tab_crop">Rogner</string>
+    <string name="editor_tab_more">Plus</string>
+    <string name="editor_copy">Copier</string>
+    <string name="editor_position">%1$s sur %2$s</string>
+    <string name="editor_only_unframed">Pas encore réglées</string>
+    <string name="editor_state_unframed">Pas encore réglée</string>
+    <string name="editor_state_framed">Déjà réglée</string>
+    <string name="editor_state_saving">Enregistrement…</string>
+    <string name="editor_state_saved">Enregistré automatiquement</string>
+    <string name="cd_editor_next_photo">Photo suivante</string>
+    <string name="cd_editor_previous_photo">Photo précédente</string>
+    <string name="cd_editor_decrease">Diminuer %1$s</string>
+    <string name="cd_editor_increase">Augmenter %1$s</string>
+    <string name="framing_angle_label">Angle</string>
+    <string name="editor_rotate_90">90°</string>
+    <string name="cd_editor_rotate">Tourner d\'un quart de tour</string>
+    <string name="editor_mirror">Miroir</string>
+    <string name="cd_editor_mirror_horizontal">Miroir gauche-droite</string>
+    <string name="cd_editor_mirror_vertical">Miroir haut-bas</string>
+    <string name="crop_show_result">Voir le résultat</string>
+    <string name="cd_expand">Ouvrir</string>
+    <string name="cd_collapse">Refermer</string>
+    <string name="more_this_photo">Cette photo</string>
+    <string name="more_whole_album">Tout l\'album et réglage par défaut</string>
+    <string name="more_edit_current_wallpaper">Régler le fond affiché en ce moment</string>
+    <string name="more_floating_preview">Aperçu flottant</string>
+    <string name="more_reset_all">Tout à zéro</string>
+    <string name="copy_effects_title">Copier les effets</string>
+    <string name="copy_effects_from">D\'une autre photo</string>
+    <string name="copy_effects_to">Vers d\'autres</string>
+    <string name="copy_effects_from_hint">Choisir la photo dont les effets seront repris. Le cadrage ne change pas.</string>
+    <string name="copy_effects_to_hint">Choisir les photos qui recevront les effets de celle-ci. Leur cadrage ne change pas.</string>
+    <string name="copy_effects_this_one">Celle-ci</string>
+    <string name="copy_effects_previous">Précédente</string>
+    <string name="copy_effects_take">Reprendre ses effets</string>
+    <string name="settings_row_albums_desc">Dossiers, fichiers, renommer, supprimer</string>
+    <string name="settings_row_video">Vidéos</string>
+    <string name="settings_row_video_desc">Lecture sur l\'écran de verrouillage, fin de vidéo</string>
+    <string name="settings_row_gestures_desc">Appuis, widgets et raccourcis</string>
+    <string name="settings_row_appearance_desc">Thème et couleurs de l\'appli</string>
+    <string name="settings_row_backup_desc">Exporter ou restaurer les réglages</string>
+    <string name="settings_row_advanced">Avancé</string>
+    <string name="settings_row_advanced_desc">File d\'attente, favoris, mélange, transitions</string>
+    <plurals name="photo_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="many">%1$d photos</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <plurals name="video_count">
+        <item quantity="one">%1$d vidéo</item>
+        <item quantity="many">%1$d vidéos</item>
+        <item quantity="other">%1$d vidéos</item>
+    </plurals>
+    <plurals name="copy_effects_apply_to">
+        <item quantity="one">Appliquer à %1$d photo</item>
+        <item quantity="many">Appliquer à %1$d photos</item>
+        <item quantity="other">Appliquer à %1$d photos</item>
+    </plurals>
+    <plurals name="feedback_effects_copied">
+        <item quantity="one">Effets copiés sur %1$d photo</item>
+        <item quantity="many">Effets copiés sur %1$d photos</item>
+        <item quantity="other">Effets copiés sur %1$d photos</item>
+    </plurals>
 </resources>

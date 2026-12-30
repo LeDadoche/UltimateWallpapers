@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.ultimatewallpapers.data.repository
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.MediaStore
 import androidx.room.withTransaction
 import io.github.ultimatewallpapers.BuildConfig
 import io.github.ultimatewallpapers.R
@@ -38,11 +40,18 @@ import io.github.ultimatewallpapers.data.model.SyncResult
 import io.github.ultimatewallpapers.data.prefs.LockScreenPlaybackCursor
 import io.github.ultimatewallpapers.data.prefs.SettingsRepository
 import io.github.ultimatewallpapers.data.saf.SafFolderScanner
+import io.github.ultimatewallpapers.data.saf.ScannedFolder
 import io.github.ultimatewallpapers.wallpaper.WallpaperCommand
 import io.github.ultimatewallpapers.wallpaper.WallpaperCommandBus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -120,6 +129,43 @@ class WallpaperRepository(
     fun observeMediaForAlbum(albumId: Long): Flow<List<MediaItemEntity>> =
         mediaDao.observeAllForAlbum(albumId)
 
+    private val _scannedFolders = MutableStateFlow<Map<Long, Set<ScannedFolder>>>(emptyMap())
+
+    /** Folders found when each album was last read, subfolders included. */
+    val scannedFolders: StateFlow<Map<Long, Set<ScannedFolder>>> = _scannedFolders.asStateFlow()
+
+    /** Media of the queue in playing order; a favorite may come several times. Empty if never played. */
+    fun observeQueueOrder(albumId: Long): Flow<List<Long>> =
+        shuffleDao.observeOrder(albumId).distinctUntilChanged()
+
+    /** Where the queue of [albumId] currently stands, on the screen that uses it. */
+    suspend fun getQueuePosition(albumId: Long): Int = withContext(Dispatchers.IO) {
+        playbackMutex.withLock {
+            queuePositionLocked(albumId, shuffleDao.getAllForAlbum(albumId), settingsFlow.first())
+        }
+    }
+
+    private suspend fun queuePositionLocked(
+        albumId: Long,
+        queue: List<ShuffleEntryEntity>,
+        settings: AppSettings,
+    ): Int {
+        val state = playbackStateDao.getState()
+        return when {
+            state?.activeAlbumId == albumId -> resolveCursorLocked(albumId, queue, state)
+            settings.lockScreenAlbumId == albumId -> resolveLockScreenCursorLocked(
+                albumId,
+                queue,
+                settingsRepository.getLockScreenPlaybackCursor(),
+            )
+            else -> queue.indexOfLast { it.played }
+        }
+    }
+
+    /** One media per non-empty album, to illustrate it. */
+    val albumCoversFlow: Flow<Map<Long, MediaItemEntity>> = mediaDao.observeFirstOfEachAlbum()
+        .map { covers -> covers.associateBy { it.albumId } }
+
     fun observePendingOverrideCount(albumId: Long): Flow<Int> =
         pendingOverrideDao.observeCountForAlbum(albumId)
 
@@ -141,15 +187,109 @@ class WallpaperRepository(
         framing: FramingConfig,
         filters: FilterConfig,
     ) = withContext(Dispatchers.IO) {
-        mediaDao.updateFramingOverride(mediaId, json.encodeToString(framing))
-        mediaDao.updateFilterOverride(mediaId, json.encodeToString(filters))
+        setOverrideInAllAlbums(mediaId, json.encodeToString(framing), json.encodeToString(filters))
         commandBus.send(WallpaperCommand.RefreshCurrentVisuals)
     }
 
-    suspend fun clearMediaVisualOverride(mediaId: Long) = withContext(Dispatchers.IO) {
-        mediaDao.updateFramingOverride(mediaId, null)
-        mediaDao.updateFilterOverride(mediaId, null)
+    suspend fun clearMediaVisualOverride(mediaId: Long) = restoreMediaVisualOverride(mediaId, null, null)
+
+    /** Puts back a customization exactly as it was stored, including "none". */
+    suspend fun restoreMediaVisualOverride(
+        mediaId: Long,
+        framingJson: String?,
+        filterJson: String?,
+    ) = withContext(Dispatchers.IO) {
+        setOverrideInAllAlbums(mediaId, framingJson, filterJson)
         commandBus.send(WallpaperCommand.RefreshCurrentVisuals)
+    }
+
+    /**
+     * Gives [filters] to all the files of [mediaIds], leaving their framing alone.
+     * @return the previous stored filters by media id, to be handed to [restoreFilterOverrides] for undo.
+     */
+    suspend fun copyFiltersToMedia(
+        mediaIds: Set<Long>,
+        filters: FilterConfig,
+    ): Map<Long, String?> = withContext(Dispatchers.IO) {
+        val filterJson = json.encodeToString(filters)
+        val previous = db.withTransaction {
+            val all = mediaDao.getAll()
+            val keys = all.filter { it.id in mediaIds }
+                .mapTo(HashSet()) { SharedCustomizationPlanner.keyOf(it.documentUri) }
+            val rows = all.filter { SharedCustomizationPlanner.keyOf(it.documentUri) in keys }
+            rows.forEach { mediaDao.updateFilterOverride(it.id, filterJson) }
+            rows.associate { it.id to it.filterOverrideJson }
+        }
+        commandBus.send(WallpaperCommand.RefreshCurrentVisuals)
+        previous
+    }
+
+    suspend fun restoreFilterOverrides(previous: Map<Long, String?>) = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            previous.forEach { (mediaId, filterJson) -> mediaDao.updateFilterOverride(mediaId, filterJson) }
+        }
+        commandBus.send(WallpaperCommand.RefreshCurrentVisuals)
+    }
+
+    /** A customization belongs to the file: every album containing it gets the same one. */
+    private suspend fun setOverrideInAllAlbums(mediaId: Long, framingJson: String?, filterJson: String?) {
+        db.withTransaction {
+            val media = mediaDao.getById(mediaId) ?: return@withTransaction
+            for (row in findSameFile(media)) {
+                mediaDao.updateFramingOverride(row.id, framingJson)
+                mediaDao.updateFilterOverride(row.id, filterJson)
+            }
+        }
+    }
+
+    /** All rows (including [media] itself) pointing to the same file, whatever the album. */
+    private suspend fun findSameFile(media: MediaItemEntity): List<MediaItemEntity> {
+        val key = SharedCustomizationPlanner.keyOf(media.documentUri)
+        return mediaDao.getByUriSuffix(SharedCustomizationPlanner.uriSuffixOf(media.documentUri))
+            .filter { SharedCustomizationPlanner.keyOf(it.documentUri) == key }
+    }
+
+    private fun MediaItemEntity.toCustomizationRow() =
+        SharedCustomizationPlanner.Row(id, documentUri, framingOverrideJson, filterOverrideJson)
+
+    /**
+     * One-time upgrade from per-album to shared customizations, keeping the oldest one of each file.
+     * If any would be replaced, a full backup is first written to Downloads; without it nothing changes and
+     * the upgrade is retried at the next launch.
+     * @return number of files whose differing customizations were merged, 0 if there was nothing to report.
+     */
+    suspend fun unifyCustomizationsOnce(): Int = withContext(Dispatchers.IO) {
+        if (settingsRepository.areCustomizationsUnified()) return@withContext 0
+        val preview = SharedCustomizationPlanner.planUnification(mediaDao.getAll().map { it.toCustomizationRow() })
+        if (preview.conflictCount > 0 && !writeBackupToDownloads()) return@withContext 0
+
+        if (preview.updates.isNotEmpty()) {
+            db.withTransaction {
+                val rows = mediaDao.getAll().map { it.toCustomizationRow() }
+                for (row in SharedCustomizationPlanner.planUnification(rows).updates) {
+                    mediaDao.updateFramingOverride(row.id, row.framingJson)
+                    mediaDao.updateFilterOverride(row.id, row.filterJson)
+                }
+            }
+            commandBus.send(WallpaperCommand.RefreshCurrentVisuals)
+        }
+        settingsRepository.markCustomizationsUnified()
+        preview.conflictCount
+    }
+
+    /** Apps may add their own files to Downloads without any permission (Android 10+). */
+    private suspend fun writeBackupToDownloads(): Boolean {
+        val resolver = appContext.contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, PRE_UNIFICATION_BACKUP_NAME)
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
+        }
+        val uri = runCatching {
+            resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+        }.getOrNull() ?: return false
+        val written = writeBackupToUri(uri, buildFullBackupDocument()).isSuccess
+        if (!written) runCatching { resolver.delete(uri, null, null) }
+        return written
     }
 
     suspend fun applyVisualConfigToAlbum(
@@ -183,12 +323,18 @@ class WallpaperRepository(
     }
 
     /**
-     * Inserts/moves [media] into the active album's shuffle queue right after the currently playing
+     * Inserts/moves [requested] into the active album's shuffle queue right after the currently playing
      * wallpaper (and right before the scheduled next one) without duplicates, then displays it immediately.
      */
-    suspend fun startFromMediaNow(media: MediaItemEntity): Int = withContext(Dispatchers.IO) {
+    suspend fun startFromMediaNow(requested: MediaItemEntity): Int = withContext(Dispatchers.IO) {
         val targetPos = playbackMutex.withLock {
             val activeAlbum = albumDao.getActiveAlbum()
+            // If the active album also contains this file, stay in it instead of switching albums
+            val media = if (activeAlbum == null || activeAlbum.id == requested.albumId) {
+                requested
+            } else {
+                findSameFile(requested).firstOrNull { it.albumId == activeAlbum.id } ?: requested
+            }
             if (activeAlbum?.id != media.albumId) {
                 albumDao.setActiveAlbum(media.albumId)
             }
@@ -620,7 +766,7 @@ class WallpaperRepository(
         runCatching {
             val maxBytes = 16 * 1024 * 1024 // 16 MB safety guard
             val raw = appContext.contentResolver.openInputStream(uri)?.use { input ->
-                val bytes = input.readBytes()
+                val bytes = input.readNBytes(maxBytes + 1)
                 if (bytes.size > maxBytes) {
                     error(appContext.getString(R.string.error_backup_file_too_large))
                 }
@@ -822,87 +968,143 @@ class WallpaperRepository(
             result to backup
         }
 
-    suspend fun syncAlbum(albumId: Long): SyncResult = withContext(Dispatchers.IO) {
+    /**
+     * Reads the folders of [albumId] again and updates the album and its queue.
+     * @param isAutomatic when the user did not ask for it, a folder that suddenly reads as empty is taken for
+     * unreadable, because removing its media would also remove their customizations.
+     */
+    suspend fun syncAlbum(albumId: Long, isAutomatic: Boolean = false): SyncResult = withContext(Dispatchers.IO) {
+        syncMutex.withLock { syncAlbumLocked(albumId, isAutomatic) }
+    }
+
+    /** @return null if the album no longer exists, or was read less than [minAgeMs] ago. */
+    suspend fun syncAlbumAutomatically(albumId: Long, minAgeMs: Long): SyncResult? = withContext(Dispatchers.IO) {
         syncMutex.withLock {
-            val sources = sourceDao.getSources(albumId)
-            val scannedByUri = LinkedHashMap<String, io.github.ultimatewallpapers.data.saf.ScannedMedia>(1024)
-            for (source in sources) {
-                val items = scanner.scanSource(source)
-                for (item in items) {
-                    if (!scannedByUri.containsKey(item.documentUri)) {
-                        scannedByUri[item.documentUri] = item
-                    }
+            val album = albumDao.getAlbumById(albumId) ?: return@withLock null
+            if (System.currentTimeMillis() - album.lastSyncedAt in 0L until minAgeMs) return@withLock null
+            syncAlbumLocked(albumId, isAutomatic = true)
+        }
+    }
+
+    private suspend fun syncAlbumLocked(albumId: Long, isAutomatic: Boolean): SyncResult {
+        val sources = sourceDao.getSources(albumId)
+        val scannedByUri = LinkedHashMap<String, io.github.ultimatewallpapers.data.saf.ScannedMedia>(1024)
+        val unavailableSourceIds = HashSet<Long>()
+        val folders = HashSet<ScannedFolder>()
+        for (source in sources) {
+            val scan = scanner.scanSource(source)
+            if (!scan.isComplete) unavailableSourceIds.add(source.id)
+            folders.addAll(scan.folders)
+            for (item in scan.items) {
+                if (!scannedByUri.containsKey(item.documentUri)) {
+                    scannedByUri[item.documentUri] = item
                 }
             }
+        }
 
-            val existingItems = mediaDao.getAllForAlbum(albumId)
-            val existingByUri = existingItems.associateBy { it.documentUri }
+        _scannedFolders.update { it + (albumId to folders) }
 
-            val toInsert = ArrayList<MediaItemEntity>()
-            val toUpdate = ArrayList<MediaItemEntity>()
-            val toDeleteIds = ArrayList<Long>()
+        val existingItems = mediaDao.getAllForAlbum(albumId)
+        val existingByUri = existingItems.associateBy { it.documentUri }
 
-            var addedPhotos = 0
-            var addedVideos = 0
+        val toInsert = ArrayList<MediaItemEntity>()
+        val toUpdate = ArrayList<MediaItemEntity>()
 
-            for ((uri, scanned) in scannedByUri) {
-                val old = existingByUri[uri]
-                if (old == null) {
-                    toInsert.add(
-                        MediaItemEntity(
-                            albumId = albumId,
-                            sourceId = scanned.sourceId,
-                            documentUri = scanned.documentUri,
-                            displayName = scanned.displayName,
-                            mediaType = scanned.mediaType,
-                            mimeType = scanned.mimeType,
-                            sizeBytes = scanned.sizeBytes,
-                            lastModified = scanned.lastModified,
-                        )
+        var addedPhotos = 0
+        var addedVideos = 0
+
+        for ((uri, scanned) in scannedByUri) {
+            val old = existingByUri[uri]
+            if (old == null) {
+                toInsert.add(
+                    MediaItemEntity(
+                        albumId = albumId,
+                        sourceId = scanned.sourceId,
+                        documentUri = scanned.documentUri,
+                        displayName = scanned.displayName,
+                        mediaType = scanned.mediaType,
+                        mimeType = scanned.mimeType,
+                        sizeBytes = scanned.sizeBytes,
+                        lastModified = scanned.lastModified,
                     )
-                    when (scanned.mediaType) {
-                        MediaType.PHOTO -> addedPhotos++
-                        MediaType.VIDEO -> addedVideos++
-                    }
-                } else if (
-                    old.sourceId != scanned.sourceId ||
-                    old.displayName != scanned.displayName ||
-                    old.lastModified != scanned.lastModified ||
-                    old.sizeBytes != scanned.sizeBytes ||
-                    old.mimeType != scanned.mimeType
-                ) {
-                    toUpdate.add(
-                        old.copy(
-                            sourceId = scanned.sourceId,
-                            displayName = scanned.displayName,
-                            mimeType = scanned.mimeType,
-                            sizeBytes = scanned.sizeBytes,
-                            lastModified = scanned.lastModified,
-                        )
+                )
+                when (scanned.mediaType) {
+                    MediaType.PHOTO -> addedPhotos++
+                    MediaType.VIDEO -> addedVideos++
+                }
+            } else if (
+                old.sourceId != scanned.sourceId ||
+                old.displayName != scanned.displayName ||
+                old.lastModified != scanned.lastModified ||
+                old.sizeBytes != scanned.sizeBytes ||
+                old.mimeType != scanned.mimeType
+            ) {
+                toUpdate.add(
+                    old.copy(
+                        sourceId = scanned.sourceId,
+                        displayName = scanned.displayName,
+                        mimeType = scanned.mimeType,
+                        sizeBytes = scanned.sizeBytes,
+                        lastModified = scanned.lastModified,
                     )
-                }
+                )
             }
+        }
 
-            for (old in existingItems) {
-                if (!scannedByUri.containsKey(old.documentUri)) {
-                    toDeleteIds.add(old.id)
-                }
-            }
+        val knownMedia = existingItems.map { SyncRemovalPlanner.KnownMedia(it.id, it.sourceId, it.documentUri) }
+        if (isAutomatic) {
+            val folderSourceIds = sources.filter { it.sourceType == SourceType.FOLDER }.mapTo(HashSet()) { it.id }
+            unavailableSourceIds += SyncRemovalPlanner.sourcesLosingEverything(knownMedia, scannedByUri.keys)
+                .filter { it in folderSourceIds }
+        }
+        val toDeleteIds = SyncRemovalPlanner.idsToRemove(
+            known = knownMedia,
+            scannedUris = scannedByUri.keys,
+            unavailableSourceIds = unavailableSourceIds,
+        ).toHashSet()
 
-            val insertedIds = ArrayList<Long>(toInsert.size)
-            val favoriteWeight = settingsFlow.first().favoriteWeight
-            var appliedPendingOverrides = 0
+        val insertedIds = ArrayList<Long>(toInsert.size)
+        val favoriteWeight = settingsFlow.first().favoriteWeight
+        var appliedPendingOverrides = 0
+        var mediaIdBeforeSync: Long? = null
+        // Hold the playback lock so a rotation happening mid-sync cannot be overwritten by a stale queue
+        playbackMutex.withLock {
             db.withTransaction {
+                mediaIdBeforeSync = playbackStateDao.getState()?.currentMediaId
                 if (toDeleteIds.isNotEmpty()) {
                     toDeleteIds.chunked(500).forEach { mediaDao.deleteByIds(it) }
                 }
                 if (toInsert.isNotEmpty()) {
-                    toInsert.chunked(500).forEach { chunk ->
+                    val customizations = SharedCustomizationPlanner.oldestByKey(
+                        mediaDao.getAllCustomized().map { it.toCustomizationRow() },
+                    )
+                    val customizedInserts = toInsert.map { item ->
+                        val shared = customizations[SharedCustomizationPlanner.keyOf(item.documentUri)]
+                        item.copy(
+                            framingOverrideJson = shared?.framingJson,
+                            filterOverrideJson = shared?.filterJson,
+                        )
+                    }
+                    customizedInserts.chunked(500).forEach { chunk ->
                         insertedIds.addAll(mediaDao.insertAll(chunk).filter { it > 0L })
                     }
                 }
                 if (toUpdate.isNotEmpty()) {
-                    toUpdate.chunked(500).forEach { mediaDao.updateAll(it) }
+                    toUpdate.chunked(500).forEach { chunk ->
+                        // Read again: the user may have edited these media since the folders were read
+                        val latest = mediaDao.getByIds(chunk.map { it.id }).associateBy { it.id }
+                        mediaDao.updateAll(
+                            chunk.mapNotNull { item ->
+                                latest[item.id]?.copy(
+                                    sourceId = item.sourceId,
+                                    displayName = item.displayName,
+                                    mimeType = item.mimeType,
+                                    sizeBytes = item.sizeBytes,
+                                    lastModified = item.lastModified,
+                                )
+                            },
+                        )
+                    }
                 }
 
                 appliedPendingOverrides = applyPendingOverridesLocked(albumId)
@@ -914,29 +1116,31 @@ class WallpaperRepository(
                 )
                 albumDao.updateLastSyncedAt(albumId, System.currentTimeMillis())
             }
+        }
 
-            val finalTotal = mediaDao.countForAlbum(albumId)
-            val activeAlbum = albumDao.getActiveAlbum()
-            if (activeAlbum?.id == albumId) {
-                if (addedPhotos + addedVideos > 0 || toDeleteIds.isNotEmpty()) {
-                    val state = playbackStateDao.getState()
-                    if (state?.currentMediaId == null || state.currentMediaId in toDeleteIds) {
-                        commandBus.send(WallpaperCommand.ReloadActiveAlbum)
-                    }
-                }
-                if (appliedPendingOverrides > 0) {
-                    commandBus.send(WallpaperCommand.RefreshCurrentVisuals)
+        val finalTotal = mediaDao.countForAlbum(albumId)
+        val activeAlbum = albumDao.getActiveAlbum()
+        if (activeAlbum?.id == albumId) {
+            if (addedPhotos + addedVideos > 0 || toDeleteIds.isNotEmpty()) {
+                // Compare with the media shown before the sync: reconciling already moved the cursor
+                val shownId = mediaIdBeforeSync
+                if (shownId == null || shownId in toDeleteIds) {
+                    commandBus.send(WallpaperCommand.ReloadActiveAlbum)
                 }
             }
-
-            SyncResult(
-                albumId = albumId,
-                addedPhotos = addedPhotos,
-                addedVideos = addedVideos,
-                removedCount = toDeleteIds.size,
-                totalCount = finalTotal,
-            )
+            if (appliedPendingOverrides > 0) {
+                commandBus.send(WallpaperCommand.RefreshCurrentVisuals)
+            }
         }
+
+        return SyncResult(
+            albumId = albumId,
+            addedPhotos = addedPhotos,
+            addedVideos = addedVideos,
+            removedCount = toDeleteIds.size,
+            totalCount = finalTotal,
+            unavailableSourceCount = unavailableSourceIds.size,
+        )
     }
 
     private suspend fun applyPendingOverridesLocked(albumId: Long): Int {
@@ -991,6 +1195,7 @@ class WallpaperRepository(
     /**
      * Keeps the single-cursor shuffle queue densely indexed (0..N-1), preserving favorite
      * weighting and mixing newly added media into the upcoming unplayed tail.
+     * Never reorders the media already waiting in the queue.
      */
     private suspend fun reconcileQueueAfterSyncLocked(
         albumId: Long,
@@ -1034,19 +1239,26 @@ class WallpaperRepository(
         val missingIds = allValidIds.filter { it !in seenInQueue }
         val toMixIn = (insertedIds.filter { it in allValidIds && it !in seenInQueue } + missingIds).distinct()
 
+        val isDense = existingQueue.withIndex().all { (index, entry) -> entry.position == index }
+        if (toMixIn.isEmpty() && !rebalanceFavorites && isDense) return
+
         // Find current cursor index cleanly
         val currentIdx = if (state?.activeAlbumId == albumId && state.currentMediaId != null) {
-            existingQueue.indexOfFirst { it.mediaId == state.currentMediaId }.takeIf { it >= 0 }
-                ?: state.currentQueuePosition.coerceIn(0, existingQueue.lastIndex)
+            ShuffleQueuePlanner.locateCursorAfterRemovals(
+                positions = existingQueue.map { it.position },
+                mediaIds = existingQueue.map { it.mediaId },
+                currentPosition = state.currentQueuePosition,
+                currentMediaId = state.currentMediaId,
+            )
         } else {
             existingQueue.indexOfLast { it.played }.coerceAtLeast(-1)
         }
 
         val playedPart = if (currentIdx >= 0) existingQueue.subList(0, currentIdx + 1) else emptyList()
         val unplayedPart = if (currentIdx + 1 < existingQueue.size) {
-            existingQueue.subList(currentIdx + 1, existingQueue.size).map { it.mediaId }.toMutableList()
+            existingQueue.subList(currentIdx + 1, existingQueue.size).map { it.mediaId }
         } else {
-            mutableListOf()
+            emptyList()
         }
 
         val expandedToMixIn = ArrayList<Long>(toMixIn.size)
@@ -1054,7 +1266,8 @@ class WallpaperRepository(
             val count = if (effectiveWeight > 1 && id in favoriteIds) effectiveWeight else 1
             repeat(count) { expandedToMixIn.add(id) }
         }
-        unplayedPart.addAll(expandedToMixIn)
+        // Slip new media between the upcoming ones without changing their relative order
+        val upcoming = ShuffleQueuePlanner.insertAtRandomPositions(unplayedPart, expandedToMixIn).toMutableList()
 
         if (rebalanceFavorites) {
             rebalanceTailCountsInPlace(
@@ -1062,12 +1275,12 @@ class WallpaperRepository(
                 favoriteIds = favoriteIds,
                 effectiveWeight = effectiveWeight,
                 playedIds = playedPart.map { it.mediaId },
-                unplayedTail = unplayedPart,
+                unplayedTail = upcoming,
             )
         }
 
         val mixedTail = ShuffleQueuePlanner.spaceOutWithoutAdjacents(
-            items = unplayedPart.shuffled(),
+            items = upcoming,
             precedingId = playedPart.lastOrNull()?.mediaId,
         )
         val rebuilt = ArrayList<ShuffleEntryEntity>(playedPart.size + mixedTail.size)
@@ -1159,16 +1372,7 @@ class WallpaperRepository(
             1
         }
 
-        val state = playbackStateDao.getState()
-        val currentPos = when {
-            state?.activeAlbumId == albumId -> resolveCursorLocked(albumId, queue, state)
-            settings.lockScreenAlbumId == albumId -> resolveLockScreenCursorLocked(
-                albumId,
-                queue,
-                settingsRepository.getLockScreenPlaybackCursor(),
-            )
-            else -> queue.indexOfLast { it.played }
-        }
+        val currentPos = queuePositionLocked(albumId, queue, settings)
 
         val playedHead = if (currentPos >= 0) queue.subList(0, currentPos + 1) else emptyList()
         val unplayedTail = if (currentPos + 1 < queue.size) {
@@ -1663,12 +1867,15 @@ class WallpaperRepository(
         playbackStateDao.getState() ?: PlaybackStateEntity()
     }
 
+    /** Ignored if playback already moved on from [mediaId], so a late save cannot corrupt the next media. */
     suspend fun savePlaybackProgress(
+        mediaId: Long,
         videoPositionMs: Long,
         accumulatedUnlockedMs: Long,
     ) = withContext(Dispatchers.IO) {
         playbackMutex.withLock {
             val state = playbackStateDao.getState() ?: return@withLock
+            if (state.currentMediaId != mediaId) return@withLock
             playbackStateDao.saveState(
                 state.copy(
                     currentVideoPositionMs = videoPositionMs.coerceAtLeast(0L),
@@ -1726,5 +1933,9 @@ class WallpaperRepository(
             framingOrigin = framingOrigin,
             filterOrigin = filterOrigin,
         )
+    }
+
+    private companion object {
+        const val PRE_UNIFICATION_BACKUP_NAME = "UltimateWallpapers-avant-fusion.json"
     }
 }

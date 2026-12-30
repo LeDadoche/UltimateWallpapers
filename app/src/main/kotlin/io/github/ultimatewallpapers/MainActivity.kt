@@ -77,6 +77,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as UltimateWallpapersApp).albumAutoSync.onAppVisible()
+    }
+
+    override fun onStop() {
+        (application as UltimateWallpapersApp).albumAutoSync.onAppHidden()
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (handleShortcutIntent(intent)) {

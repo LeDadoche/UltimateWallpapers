@@ -216,4 +216,37 @@ class ShuffleQueuePlannerTest {
         assertEquals(2, newPos)
         assertEquals(3, updated.count { it == 10L })
     }
+
+    @Test
+    fun cursorStaysOnExactSlotWhenFavoriteAppearsSeveralTimes() {
+        val ids = listOf(1L, 2L, 1L, 3L, 1L)
+        assertEquals(2, ShuffleQueuePlanner.locateCursorAfterRemovals(ids.indices.toList(), ids, 2, 1L))
+    }
+
+    @Test
+    fun cursorFollowsCurrentMediaWhenEarlierRowsWereRemoved() {
+        // Original queue [9, 1, 2, 1, 3]; media 9 deleted, playing the second "1" (position 3)
+        assertEquals(
+            2,
+            ShuffleQueuePlanner.locateCursorAfterRemovals(listOf(1, 2, 3, 4), listOf(1L, 2L, 1L, 3L), 3, 1L),
+        )
+    }
+
+    @Test
+    fun cursorMovesToNextItemWhenCurrentMediaWasRemoved() {
+        // Original queue [1, 2, 3, 4]; playing 3 (position 2), then 1 and 3 are deleted: 4 was due next
+        assertEquals(1, ShuffleQueuePlanner.locateCursorAfterRemovals(listOf(1, 3), listOf(2L, 4L), 2, 3L))
+        // Current was the last item: fall back to the new last one
+        assertEquals(1, ShuffleQueuePlanner.locateCursorAfterRemovals(listOf(0, 1), listOf(1L, 2L), 2, 3L))
+    }
+
+    @Test
+    fun insertingNewMediaKeepsRelativeOrderOfUpcomingOnes() {
+        val tail = (1L..50L).toList()
+        repeat(20) { seed ->
+            val result = ShuffleQueuePlanner.insertAtRandomPositions(tail, listOf(100L, 101L, 102L), Random(seed))
+            assertEquals(53, result.size)
+            assertEquals(tail, result.filter { it < 100L })
+        }
+    }
 }

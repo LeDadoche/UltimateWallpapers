@@ -3,15 +3,7 @@ package io.github.ultimatewallpapers.ui.framing
 
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -22,50 +14,60 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Redo
+import androidx.compose.material.icons.automirrored.filled.RotateRight
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.AutoAwesomeMotion
-import androidx.compose.material.icons.filled.BlurOn
-import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CloseFullscreen
-import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Colorize
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.Crop
 import androidx.compose.material.icons.filled.DragIndicator
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Flip
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.Palette
-import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.PlayCircleOutline
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.StarBorder
@@ -87,10 +89,8 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -98,54 +98,65 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.ultimatewallpapers.R
 import io.github.ultimatewallpapers.data.db.MediaItemEntity
 import io.github.ultimatewallpapers.data.model.AppSettings
 import io.github.ultimatewallpapers.data.model.BackdropMode
-import io.github.ultimatewallpapers.data.model.ConfigOrigin
 import io.github.ultimatewallpapers.data.model.EffectiveVisualConfig
 import io.github.ultimatewallpapers.data.model.FilterConfig
 import io.github.ultimatewallpapers.data.model.FitMode
 import io.github.ultimatewallpapers.data.model.FramingConfig
 import io.github.ultimatewallpapers.data.model.MediaType
 import io.github.ultimatewallpapers.data.model.TransitionMode
+import io.github.ultimatewallpapers.ui.BackButton
+import io.github.ultimatewallpapers.ui.EditorNavigation
 import io.github.ultimatewallpapers.wallpaper.gl.FramingBoundsMath
 import io.github.ultimatewallpapers.wallpaper.gl.SnapFeedback
-import kotlinx.coroutines.delay
+import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val BACKDROP_PALETTE = listOf(
     0xFF000000L to R.string.backdrop_color_oled_black,
@@ -158,23 +169,10 @@ private val BACKDROP_PALETTE = listOf(
     0xFF261808L to R.string.backdrop_color_amber,
 )
 
-private enum class PreviewSize(val labelRes: Int, val pinnedHeightDp: Int, val pipHeightDp: Int) {
-    SMALL(R.string.framing_preview_size_s, 150, 155),
-    MEDIUM(R.string.framing_preview_size_m, 225, 215),
-    LARGE(R.string.framing_preview_size_l, 310, 275),
-}
-
-private enum class SaveButtonState {
-    DEFAULT,
-    MODIFIED,
-    CONFIRMED,
-}
-
-private enum class CropEdge(val labelRes: Int) {
-    TOP(R.string.crop_edge_top),
-    BOTTOM(R.string.crop_edge_bottom),
-    LEFT(R.string.crop_edge_left),
-    RIGHT(R.string.crop_edge_right),
+private enum class PreviewSize(val labelRes: Int, val pipHeightDp: Int) {
+    SMALL(R.string.framing_preview_size_s, 155),
+    MEDIUM(R.string.framing_preview_size_m, 215),
+    LARGE(R.string.framing_preview_size_l, 275),
 }
 
 private enum class CropHandle {
@@ -188,104 +186,76 @@ private enum class CropHandle {
     RIGHT,
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+private enum class EditorTab(val labelRes: Int, val icon: ImageVector) {
+    FRAMING(R.string.framing_tab_framing, Icons.Default.OpenWith),
+    EFFECTS(R.string.editor_tab_effects, Icons.Default.Tune),
+    CROP(R.string.editor_tab_crop, Icons.Default.Crop),
+    MORE(R.string.editor_tab_more, Icons.Default.MoreHoriz),
+}
+
+/** Same height for the three usual tabs, so that the preview does not move from one to the other. */
+private val CONTROLS_HEIGHT = 286.dp
+private val MORE_CONTROLS_HEIGHT = 330.dp
+private val ROW_HEIGHT = 44.dp
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FramingEditorTab(
     albumName: String,
     albumMedia: List<MediaItemEntity>,
+    queue: List<MediaItemEntity>,
+    queueAnchor: Int,
     editingMedia: MediaItemEntity?,
+    previousMediaId: Long?,
     liveMediaId: Long?,
     draftConfig: EffectiveVisualConfig,
-    hasUnsavedDraftChanges: Boolean,
+    isSaving: Boolean,
+    onlyUnframed: Boolean,
     undoCount: Int,
     redoCount: Int,
     settings: AppSettings,
-    isSnackbarVisible: Boolean = false,
+    onBack: () -> Unit,
+    onGoToNeighbor: (forward: Boolean) -> Unit,
+    onOnlyUnframedChanged: (Boolean) -> Unit,
     onSelectMediaToEdit: (MediaItemEntity) -> Unit,
     onSelectCurrentLiveMedia: () -> Unit,
     onUpdateDraftFraming: (FramingConfig, Boolean) -> Unit,
     onUpdateDraftFilters: (FilterConfig, Boolean) -> Unit,
     onUndoLastEdit: () -> Unit,
     onRedoLastEdit: () -> Unit,
+    onResetAll: () -> Unit,
+    onCopyEffectsFrom: (MediaItemEntity) -> Unit,
+    onCopyEffectsTo: (Set<Long>) -> Unit,
     onTransitionModeSelected: (TransitionMode) -> Unit,
     onTransitionDurationChanged: (Int) -> Unit,
-    onSaveForMedia: () -> Unit,
     onStartFromThisWallpaper: () -> Unit,
     onResetMediaOverride: () -> Unit,
     onApplyToAlbum: (clearIndividualOverrides: Boolean) -> Unit,
     onSaveGlobalDefault: () -> Unit,
-    onToggleFavorite: (Long) -> Unit = {},
+    onToggleFavorite: (Long) -> Unit,
 ) {
-    val context = LocalContext.current
     val view = LocalView.current
     val performConfirmHaptic = {
         view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
     }
-    val displayMetrics = context.resources.displayMetrics
+    val displayMetrics = LocalContext.current.resources.displayMetrics
     val surfaceW = displayMetrics.widthPixels.coerceAtLeast(1)
     val surfaceH = displayMetrics.heightPixels.coerceAtLeast(1)
+    val screenAspect = (surfaceW.toFloat() / surfaceH.toFloat()).coerceIn(0.35f, 0.85f)
 
-    var isSaveConfirmed by remember(editingMedia?.id) { mutableStateOf(false) }
-    var saveConfirmNonce by remember(editingMedia?.id) { mutableIntStateOf(0) }
-
-    LaunchedEffect(saveConfirmNonce) {
-        if (saveConfirmNonce > 0) {
-            isSaveConfirmed = true
-            delay(1_800L)
-            isSaveConfirmed = false
-        }
-    }
-
-    val saveContainerColor by animateColorAsState(
-        targetValue = if (isSaveConfirmed) {
-            MaterialTheme.colorScheme.tertiary
-        } else {
-            MaterialTheme.colorScheme.primary
-        },
-        label = "saveButtonContainerColor",
-    )
-    val saveContentColor by animateColorAsState(
-        targetValue = if (isSaveConfirmed) {
-            MaterialTheme.colorScheme.onTertiary
-        } else {
-            MaterialTheme.colorScheme.onPrimary
-        },
-        label = "saveButtonContentColor",
-    )
-    val floatingSaveBottomPadding by animateDpAsState(
-        targetValue = if (isSnackbarVisible) 80.dp else 16.dp,
-        label = "floatingSaveBottomPadding",
-    )
-    val triggerSaveForMedia = {
-        performConfirmHaptic()
-        saveConfirmNonce++
-        onSaveForMedia()
-    }
-
-    var scrollViewportBounds by remember { mutableStateOf<Rect?>(null) }
-    var saveButtonBounds by remember { mutableStateOf<Rect?>(null) }
-    val isBottomSaveVisible = remember(scrollViewportBounds, saveButtonBounds) {
-        val viewport = scrollViewportBounds
-        val button = saveButtonBounds
-        if (viewport == null || button == null) {
-            true
-        } else {
-            button.top < viewport.bottom - 24f && button.bottom > viewport.top
-        }
-    }
-
-    var subTab by rememberSaveable { mutableIntStateOf(0) }
+    // Stays open from one photo to the next
+    var tab by rememberSaveable { mutableStateOf(EditorTab.FRAMING) }
     var cropPreviewWithEffects by rememberSaveable { mutableStateOf(false) }
-    var selectedCropEdgeName by rememberSaveable { mutableStateOf(CropEdge.TOP.name) }
-    val selectedCropEdge = remember(selectedCropEdgeName) {
-        CropEdge.entries.firstOrNull { it.name == selectedCropEdgeName } ?: CropEdge.TOP
-    }
-    var previewSizeIndex by rememberSaveable { mutableIntStateOf(1) } // Default: Medium
-    var isFloatingPip by rememberSaveable { mutableStateOf(false) }
+    var isFloatingPreviewChosen by rememberSaveable { mutableStateOf(false) }
+    // The crop handles need the large preview
+    val isFloatingPip = isFloatingPreviewChosen && tab != EditorTab.CROP
+    var previewSizeIndex by rememberSaveable { mutableIntStateOf(1) }
     var isFullscreenPreview by rememberSaveable { mutableStateOf(false) }
     var parallaxTestOffset by remember { mutableFloatStateOf(0.5f) }
     var showMediaPicker by remember { mutableStateOf(false) }
     var showApplyAlbumDialog by remember { mutableStateOf(false) }
+    var showCopySheet by remember { mutableStateOf(false) }
+    var isBackdropOpen by rememberSaveable { mutableStateOf(false) }
     var isEyedropperActive by remember(editingMedia?.id) { mutableStateOf(false) }
 
     BackHandler(enabled = isFullscreenPreview) {
@@ -313,8 +283,8 @@ fun FramingEditorTab(
     val framing = draftConfig.framing
     val filters = draftConfig.filters
 
-    LaunchedEffect(subTab, framing.backdropMode) {
-        if (subTab != 2 || framing.backdropMode != BackdropMode.SOLID_COLOR) {
+    LaunchedEffect(tab, isBackdropOpen, framing.backdropMode) {
+        if (tab != EditorTab.FRAMING || !isBackdropOpen || framing.backdropMode != BackdropMode.SOLID_COLOR) {
             isEyedropperActive = false
         }
     }
@@ -445,6 +415,64 @@ fun FramingEditorTab(
         onUpdateDraftFraming(clamped, true)
     }
 
+    val showsCropHandles = tab == EditorTab.CROP && !cropPreviewWithEffects && editingMedia != null
+    // While cropping, the whole photo is shown, without anything else applied to it
+    val cropConfig = remember(framing.videoStartMs, framing.videoEndMs) {
+        EffectiveVisualConfig(
+            framing = FramingConfig(
+                fitMode = FitMode.FIT,
+                videoStartMs = framing.videoStartMs,
+                videoEndMs = framing.videoEndMs,
+            ),
+            filters = FilterConfig(),
+        )
+    }
+
+    val preview: @Composable (Modifier, Boolean) -> Unit = { modifier, withCropHandles ->
+        LiveGlPreviewSurface(
+            media = editingMedia,
+            visualConfig = if (withCropHandles) cropConfig else draftConfig,
+            parallaxPreviewOffset = parallaxTestOffset,
+            snapFeedback = if (withCropHandles) SnapFeedback() else snapFeedback,
+            showZoomBadge = !withCropHandles && isGestureZooming,
+            gesturesEnabled = !withCropHandles,
+            enforceScreenAspect = !withCropHandles,
+            scrubVideoPositionMs = scrubVideoPositionMs,
+            seekOnResumeMs = seekOnResumeMs,
+            seekOnResumeNonce = seekOnResumeNonce,
+            onMediaDimensionsReady = { w, h ->
+                mediaLogicalW = w
+                mediaLogicalH = h
+            },
+            onVideoDurationReady = { videoDurationMs = it },
+            onGestureStart = onPreviewGestureStart,
+            onGestureEnd = onPreviewGestureEnd,
+            onTransformGesture = onTransformGesture,
+            eyedropperActive = isEyedropperActive,
+            onEyedropperColorSampled = onEyedropperColorSampled,
+            overlayContent = if (withCropHandles) {
+                {
+                    InteractiveCropOverlay(
+                        framing = framing,
+                        mediaLogicalW = mediaLogicalW,
+                        mediaLogicalH = mediaLogicalH,
+                        onCropChange = { updated, isContinuous -> applyFramingWithBounds(updated, isContinuous) },
+                    )
+                }
+            } else {
+                null
+            },
+            modifier = modifier,
+        )
+    }
+
+    val currentIndex = remember(queue, queueAnchor, editingMedia?.id) {
+        EditorNavigation.occurrenceNear(queue, editingMedia?.id, queueAnchor)
+    }
+    val hasNeighbor = remember(queue, currentIndex, onlyUnframed) {
+        EditorNavigation.neighborInQueue(queue, currentIndex, forward = true, onlyUnframed) != null
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -458,944 +486,212 @@ fun FramingEditorTab(
                 }
             },
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            if (subTab == 1) {
-                val sanitizedCrop = FramingBoundsMath.sanitizeCrop(framing)
-                val neutralCropConfig = remember(framing.videoStartMs, framing.videoEndMs) {
-                    EffectiveVisualConfig(
-                        framing = FramingConfig(
-                            fitMode = FitMode.FIT,
-                            zoom = 1.0f,
-                            offsetX = 0.0f,
-                            offsetY = 0.0f,
-                            rotationDegrees = 0.0f,
-                            fitAfterRotation = false,
-                            constrainToBounds = false,
-                            parallaxEnabled = false,
-                            backdropMode = BackdropMode.SOLID_COLOR,
-                            backdropColorArgb = 0xFF000000L,
-                            edgeFeatherStrength = 0.0f,
-                            videoStartMs = framing.videoStartMs,
-                            videoEndMs = framing.videoEndMs,
-                            cropLeft = 0.0f,
-                            cropTop = 0.0f,
-                            cropRight = 0.0f,
-                            cropBottom = 0.0f,
-                        ),
-                        filters = FilterConfig(),
-                    )
-                }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
+        ) {
+            EditorHeader(
+                albumName = albumName,
+                position = currentIndex + 1,
+                total = queue.size,
+                media = editingMedia,
+                onlyUnframed = onlyUnframed,
+                onBack = onBack,
+                onOpenMediaPicker = { showMediaPicker = true },
+                onToggleFavorite = onToggleFavorite,
+                onOnlyUnframedChanged = onOnlyUnframedChanged,
+            )
 
-                // Compact header: 5 sub-tabs + media picker + Undo/Redo + Reset crop + Preview with effects toggle
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        CustomizeSubTabsRow(
-                            subTab = subTab,
-                            onSelectSubTab = { subTab = it },
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = editingMedia?.displayName ?: stringResource(R.string.framing_no_media_selected),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (editingMedia != null) {
-                                FavoriteStarIconButton(
-                                    isFavorite = editingMedia.isFavorite,
-                                    onClick = { onToggleFavorite(editingMedia.id) },
-                                )
-                            }
-                            FilledTonalButton(
-                                onClick = { showMediaPicker = true },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                            ) {
-                                Icon(Icons.Default.Collections, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(stringResource(R.string.framing_action_choose), maxLines = 1, softWrap = false)
-                            }
-                        }
-                        LazyRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            item {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    FilledTonalIconButton(
-                                        onClick = onUndoLastEdit,
-                                        enabled = undoCount > 0,
-                                        modifier = Modifier.size(34.dp),
-                                    ) {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.Undo,
-                                            contentDescription = stringResource(R.string.action_undo),
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                    FilledTonalIconButton(
-                                        onClick = onRedoLastEdit,
-                                        enabled = redoCount > 0,
-                                        modifier = Modifier.size(34.dp),
-                                    ) {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.Redo,
-                                            contentDescription = stringResource(R.string.action_redo),
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                            }
-                            item {
-                                FilterChip(
-                                    selected = cropPreviewWithEffects,
-                                    onClick = { cropPreviewWithEffects = !cropPreviewWithEffects },
-                                    label = {
-                                        Text(
-                                            stringResource(R.string.crop_preview_with_effects),
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            if (cropPreviewWithEffects) Icons.Default.Check else Icons.Default.AutoAwesome,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(15.dp),
-                                        )
-                                    },
-                                )
-                            }
-                            item {
-                                AssistChip(
-                                    onClick = {
-                                        performConfirmHaptic()
-                                        applyFramingWithBounds(
-                                            framing.copy(
-                                                cropLeft = 0f,
-                                                cropTop = 0f,
-                                                cropRight = 0f,
-                                                cropBottom = 0f,
-                                            ),
-                                            false,
-                                        )
-                                    },
-                                    enabled = sanitizedCrop.hasCrop,
-                                    label = {
-                                        Text(
-                                            stringResource(R.string.crop_action_reset),
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(15.dp))
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-
-                // Maximized central crop preview
-                Box(
+            if (!isFloatingPip) {
+                Row(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .background(Color.Black)
-                        .padding(10.dp),
-                    contentAlignment = Alignment.Center,
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    LiveGlPreviewSurface(
-                        media = editingMedia,
-                        visualConfig = if (cropPreviewWithEffects) draftConfig else neutralCropConfig,
-                        parallaxPreviewOffset = parallaxTestOffset,
-                        snapFeedback = if (cropPreviewWithEffects) snapFeedback else SnapFeedback(),
-                        showZoomBadge = cropPreviewWithEffects && isGestureZooming,
-                        gesturesEnabled = cropPreviewWithEffects,
-                        enforceScreenAspect = cropPreviewWithEffects,
-                        scrubVideoPositionMs = scrubVideoPositionMs,
-                        seekOnResumeMs = seekOnResumeMs,
-                        seekOnResumeNonce = seekOnResumeNonce,
-                        onMediaDimensionsReady = { w, h ->
-                            mediaLogicalW = w
-                            mediaLogicalH = h
-                        },
-                        onVideoDurationReady = { dur ->
-                            videoDurationMs = dur
-                        },
-                        onGestureStart = onPreviewGestureStart,
-                        onGestureEnd = onPreviewGestureEnd,
-                        onTransformGesture = onTransformGesture,
-                        overlayContent = if (!cropPreviewWithEffects && editingMedia != null) {
-                            {
-                                InteractiveCropOverlay(
-                                    framing = framing,
-                                    mediaLogicalW = mediaLogicalW,
-                                    mediaLogicalH = mediaLogicalH,
-                                    onActiveEdgeChanged = { edge -> selectedCropEdgeName = edge.name },
-                                    onCropChange = { updated, isContinuous ->
-                                        applyFramingWithBounds(updated, isContinuous)
-                                    },
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                        modifier = if (cropPreviewWithEffects) Modifier.fillMaxHeight() else Modifier.fillMaxSize(),
-                    )
-                }
-
-                // Slim bottom edge-selector, ±1% fine slider, and compact Save button
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    val activeValue = when (selectedCropEdge) {
-                        CropEdge.TOP -> sanitizedCrop.top
-                        CropEdge.BOTTOM -> sanitizedCrop.bottom
-                        CropEdge.LEFT -> sanitizedCrop.left
-                        CropEdge.RIGHT -> sanitizedCrop.right
-                    }
-                    val maxForActive = when (selectedCropEdge) {
-                        CropEdge.TOP -> (FramingBoundsMath.MAX_CROP_MARGIN - sanitizedCrop.bottom).coerceAtLeast(0f)
-                        CropEdge.BOTTOM -> (FramingBoundsMath.MAX_CROP_MARGIN - sanitizedCrop.top).coerceAtLeast(0f)
-                        CropEdge.LEFT -> (FramingBoundsMath.MAX_CROP_MARGIN - sanitizedCrop.right).coerceAtLeast(0f)
-                        CropEdge.RIGHT -> (FramingBoundsMath.MAX_CROP_MARGIN - sanitizedCrop.left).coerceAtLeast(0f)
-                    }
-                    val activePercent = (activeValue * 100f).roundToInt()
-                    val activeEdgeLabel = stringResource(selectedCropEdge.labelRes)
-                    fun updateActiveEdge(newValue: Float, isContinuous: Boolean) {
-                        val clamped = newValue.coerceIn(0f, maxForActive)
-                        val updated = when (selectedCropEdge) {
-                            CropEdge.TOP -> framing.copy(cropTop = clamped)
-                            CropEdge.BOTTOM -> framing.copy(cropBottom = clamped)
-                            CropEdge.LEFT -> framing.copy(cropLeft = clamped)
-                            CropEdge.RIGHT -> framing.copy(cropRight = clamped)
-                        }
-                        applyFramingWithBounds(updated, isContinuous)
-                    }
-
-                    Column(
+                    NeighborButton(forward = false, isVisible = hasNeighbor, onClick = { onGoToNeighbor(false) })
+                    BoxWithConstraints(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .padding(horizontal = 8.dp),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        LazyRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            CropEdge.entries.forEach { edge ->
-                                item(key = edge.name) {
-                                    val edgeVal = when (edge) {
-                                        CropEdge.TOP -> sanitizedCrop.top
-                                        CropEdge.BOTTOM -> sanitizedCrop.bottom
-                                        CropEdge.LEFT -> sanitizedCrop.left
-                                        CropEdge.RIGHT -> sanitizedCrop.right
-                                    }
-                                    val edgePct = (edgeVal * 100f).roundToInt()
-                                    val isSelected = selectedCropEdge == edge
-                                    val label = if (isSelected || edgePct > 0) {
-                                        stringResource(R.string.crop_edge_value, stringResource(edge.labelRes), edgePct)
-                                    } else {
-                                        stringResource(edge.labelRes)
-                                    }
-                                    FilterChip(
-                                        selected = isSelected,
-                                        onClick = { selectedCropEdgeName = edge.name },
-                                        label = { Text(label, maxLines = 1, softWrap = false) },
-                                    )
-                                }
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            FilledTonalIconButton(
-                                onClick = {
-                                    val stepped = (((activeValue * 100f).roundToInt() - 1) / 100f).coerceIn(0f, maxForActive)
-                                    updateActiveEdge(stepped, false)
-                                },
-                                enabled = editingMedia != null && activeValue > 0.001f,
-                                modifier = Modifier.size(34.dp),
-                            ) {
-                                Icon(
-                                    Icons.Default.Remove,
-                                    contentDescription = stringResource(R.string.cd_crop_decrease, activeEdgeLabel),
-                                    modifier = Modifier.size(16.dp),
+                        if (!isFullscreenPreview) {
+                            val phoneHeight = minOf(maxHeight, maxWidth / screenAspect)
+                            Box {
+                                preview(
+                                    if (showsCropHandles) Modifier.fillMaxSize() else Modifier.height(phoneHeight),
+                                    showsCropHandles,
                                 )
-                            }
-                            Slider(
-                                value = activeValue.coerceIn(0f, maxForActive.coerceAtLeast(0.01f)),
-                                onValueChange = { raw -> updateActiveEdge(raw, true) },
-                                valueRange = 0f..maxForActive.coerceAtLeast(0.01f),
-                                enabled = editingMedia != null && maxForActive > 0.001f,
-                                modifier = Modifier.weight(1f),
-                            )
-                            FilledTonalIconButton(
-                                onClick = {
-                                    val stepped = (((activeValue * 100f).roundToInt() + 1) / 100f).coerceIn(0f, maxForActive)
-                                    updateActiveEdge(stepped, false)
-                                },
-                                enabled = editingMedia != null && activeValue < maxForActive - 0.001f,
-                                modifier = Modifier.size(34.dp),
-                            ) {
-                                Icon(
-                                    Icons.Default.Add,
-                                    contentDescription = stringResource(R.string.cd_crop_increase, activeEdgeLabel),
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                            Text(
-                                text = stringResource(R.string.format_percent, activePercent),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.crop_drag_hint),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Button(
-                                onClick = triggerSaveForMedia,
-                                enabled = editingMedia != null,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = saveContainerColor,
-                                    contentColor = saveContentColor,
-                                ),
-                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                            ) {
-                                Icon(
-                                    imageVector = if (isSaveConfirmed) Icons.Default.Check else Icons.Default.Save,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = stringResource(
-                                        if (isSaveConfirmed) R.string.framing_save_confirmed else R.string.action_save,
-                                    ),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                                if (hasUnsavedDraftChanges && !isSaveConfirmed) {
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.tertiaryContainer),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-            // Pinned Preview Panel (stays visible while scrolling controls underneath!)
-            if (!isFloatingPip) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = editingMedia?.displayName ?: stringResource(R.string.framing_no_media_selected),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                val originLabel = when (draftConfig.framingOrigin) {
-                                    ConfigOrigin.MEDIA -> stringResource(R.string.framing_origin_custom)
-                                    ConfigOrigin.ALBUM -> stringResource(R.string.framing_origin_album, albumName)
-                                    ConfigOrigin.GLOBAL -> stringResource(R.string.framing_origin_global)
-                                }
-                                val typeLabel = when (editingMedia?.mediaType) {
-                                    MediaType.PHOTO -> stringResource(R.string.media_type_photo)
-                                    MediaType.VIDEO -> stringResource(R.string.media_type_video)
-                                    null -> albumName
-                                }
-                                Text(
-                                    text = stringResource(R.string.framing_media_meta, typeLabel, originLabel),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            if (editingMedia != null) {
-                                FavoriteStarIconButton(
-                                    isFavorite = editingMedia.isFavorite,
-                                    onClick = { onToggleFavorite(editingMedia.id) },
-                                )
-                            }
-                            FilledTonalButton(
-                                onClick = { showMediaPicker = true },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Icon(Icons.Default.Collections, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.framing_action_choose), maxLines = 1, softWrap = false)
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            if (!isFullscreenPreview) {
-                                LiveGlPreviewSurface(
-                                    media = editingMedia,
-                                    visualConfig = draftConfig,
-                                    parallaxPreviewOffset = parallaxTestOffset,
-                                    snapFeedback = snapFeedback,
-                                    showZoomBadge = isGestureZooming,
-                                    scrubVideoPositionMs = scrubVideoPositionMs,
-                                    seekOnResumeMs = seekOnResumeMs,
-                                    seekOnResumeNonce = seekOnResumeNonce,
-                                    onMediaDimensionsReady = { w, h ->
-                                        mediaLogicalW = w
-                                        mediaLogicalH = h
-                                    },
-                                    onVideoDurationReady = { dur ->
-                                        videoDurationMs = dur
-                                    },
-                                    onGestureStart = onPreviewGestureStart,
-                                    onGestureEnd = onPreviewGestureEnd,
-                                    onTransformGesture = onTransformGesture,
-                                    eyedropperActive = isEyedropperActive,
-                                    onEyedropperColorSampled = onEyedropperColorSampled,
-                                    modifier = Modifier.height(previewSize.pinnedHeightDp.dp),
-                                )
-                            } else {
-                                Spacer(modifier = Modifier.height(previewSize.pinnedHeightDp.dp))
-                            }
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    PreviewSize.entries.forEachIndexed { idx, sz ->
-                                        FilterChip(
-                                            selected = previewSizeIndex == idx,
-                                            onClick = { previewSizeIndex = idx },
-                                            label = { Text(stringResource(sz.labelRes), maxLines = 1, softWrap = false) },
-                                        )
-                                    }
-                                }
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    AssistChip(
-                                        onClick = { isFloatingPip = true },
-                                        label = { Text(stringResource(R.string.framing_action_floating), maxLines = 1, softWrap = false) },
-                                        leadingIcon = {
-                                            Icon(
-                                                Icons.Default.PictureInPictureAlt,
-                                                contentDescription = stringResource(R.string.cd_framing_floating_preview),
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        },
-                                    )
+                                if (!showsCropHandles) {
                                     FilledTonalIconButton(
                                         onClick = { isFullscreenPreview = true },
-                                        modifier = Modifier.size(36.dp),
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(8.dp)
+                                            .size(44.dp),
                                     ) {
                                         Icon(
                                             Icons.Default.OpenInFull,
                                             contentDescription = stringResource(R.string.cd_framing_expand_fullscreen),
-                                            modifier = Modifier.size(18.dp),
+                                            modifier = Modifier.size(20.dp),
                                         )
                                     }
                                 }
                             }
                         }
-
-                        if (framing.parallaxEnabled) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(stringResource(R.string.framing_parallax_page_start), style = MaterialTheme.typography.labelSmall)
-                                Slider(
-                                    value = parallaxTestOffset,
-                                    onValueChange = { parallaxTestOffset = it },
-                                    valueRange = 0f..1f,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                Text(stringResource(R.string.framing_parallax_page_end), style = MaterialTheme.typography.labelSmall)
-                            }
-                        }
                     }
+                    NeighborButton(forward = true, isVisible = hasNeighbor, onClick = { onGoToNeighbor(true) })
                 }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+                SaveStateLabel(
+                    media = editingMedia,
+                    isSaving = isSaving,
+                    hasEdits = undoCount > 0,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                )
             } else {
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = editingMedia?.displayName ?: stringResource(R.string.framing_no_media_short),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = stringResource(R.string.framing_floating_preview_active),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (editingMedia != null) {
-                            FavoriteStarIconButton(
-                                isFavorite = editingMedia.isFavorite,
-                                onClick = { onToggleFavorite(editingMedia.id) },
-                            )
-                        }
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            FilledTonalButton(
-                                onClick = { showMediaPicker = true },
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Text(stringResource(R.string.framing_action_choose), maxLines = 1, softWrap = false)
-                            }
-                            AssistChip(
-                                onClick = { isFloatingPip = false },
-                                label = { Text(stringResource(R.string.framing_action_pin), maxLines = 1, softWrap = false) },
-                                leadingIcon = {
-                                    Icon(Icons.Default.PushPin, contentDescription = null, modifier = Modifier.size(16.dp))
-                                },
-                            )
-                        }
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-            }
-
-            // Scrollable Controls Area
-            val scrollState = rememberScrollState()
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .onGloballyPositioned { coords ->
-                        scrollViewportBounds = coords.boundsInRoot()
-                    }
-                    .verticalScroll(scrollState)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                // Quick action row: Undo / Redo · Reset cadrage (+ contextual "Fond en cours" only when different)
-                val showReturnToLiveChip = liveMediaId != null && editingMedia?.id != liveMediaId
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    item {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            FilledTonalIconButton(
-                                onClick = onUndoLastEdit,
-                                enabled = undoCount > 0,
-                                modifier = Modifier.size(40.dp),
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.Undo,
-                                    contentDescription = stringResource(R.string.action_undo),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                            FilledTonalIconButton(
-                                onClick = onRedoLastEdit,
-                                enabled = redoCount > 0,
-                                modifier = Modifier.size(40.dp),
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.Redo,
-                                    contentDescription = stringResource(R.string.action_redo),
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    }
-                    if (showReturnToLiveChip) {
-                        item {
-                            AssistChip(
-                                onClick = onSelectCurrentLiveMedia,
-                                label = { Text(stringResource(R.string.framing_action_current_wallpaper)) },
-                            )
-                        }
-                    }
-                    item {
-                        AssistChip(
-                            onClick = {
-                                performConfirmHaptic()
-                                onUpdateDraftFraming(FramingConfig(), false)
-                            },
-                            label = { Text(stringResource(R.string.framing_action_reset_framing)) },
-                            leadingIcon = {
-                                Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-                            },
-                        )
-                    }
-                }
-
-                // 5 sub-tabs: Framing · Crop · Backdrop · Filters · Transitions
-                CustomizeSubTabsRow(
-                    subTab = subTab,
-                    onSelectSubTab = { subTab = it },
-                )
-
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        when (subTab) {
-                            0 -> FramingControlsSection(
-                                framing = framing,
-                                isVideo = editingMedia?.mediaType == MediaType.VIDEO,
-                                videoDurationMs = videoDurationMs,
-                                surfaceW = surfaceW,
-                                surfaceH = surfaceH,
-                                mediaLogicalW = mediaLogicalW,
-                                mediaLogicalH = mediaLogicalH,
-                                onScrubVideoTo = { posMs ->
-                                    scrubVideoPositionMs = posMs
-                                },
-                                onScrubFinished = { resumeAtMs ->
-                                    scrubVideoPositionMs = null
-                                    seekOnResumeMs = resumeAtMs
-                                    seekOnResumeNonce++
-                                },
-                                onSnapPulse = { fb ->
-                                    snapFeedback = fb
-                                    snapPulseCounter++
-                                },
-                                onChange = { updated, isContinuous ->
-                                    applyFramingWithBounds(updated, isContinuous)
-                                },
-                            )
-
-                            2 -> BackdropControlsSection(
-                                framing = framing,
-                                canUseEyedropper = editingMedia != null,
-                                isEyedropperActive = isEyedropperActive,
-                                onToggleEyedropper = { isEyedropperActive = !isEyedropperActive },
-                                onCancelEyedropper = { isEyedropperActive = false },
-                                onChange = { updated, isContinuous ->
-                                    onUpdateDraftFraming(updated, isContinuous)
-                                },
-                            )
-
-                            3 -> FilterControlsSection(
-                                filters = filters,
-                                onChange = onUpdateDraftFilters,
-                            )
-
-                            4 -> TransitionsControlsSection(
-                                settings = settings,
-                                onTransitionModeSelected = onTransitionModeSelected,
-                                onTransitionDurationChanged = onTransitionDurationChanged,
-                            )
-                        }
-                    }
-                }
-
-                // Save & scope actions (shown for Cadrage / Fond / Filtres)
-                if (subTab != 4) {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        ),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            val saveButtonState = when {
-                                isSaveConfirmed -> SaveButtonState.CONFIRMED
-                                hasUnsavedDraftChanges -> SaveButtonState.MODIFIED
-                                else -> SaveButtonState.DEFAULT
-                            }
-
-                            Button(
-                                onClick = triggerSaveForMedia,
-                                enabled = editingMedia != null,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = saveContainerColor,
-                                    contentColor = saveContentColor,
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .onGloballyPositioned { coords ->
-                                        saveButtonBounds = coords.boundsInRoot()
-                                    },
-                            ) {
-                                AnimatedContent(
-                                    targetState = saveButtonState,
-                                    transitionSpec = {
-                                        (fadeIn() + scaleIn(initialScale = 0.92f)) togetherWith
-                                            (fadeOut() + scaleOut(targetScale = 0.92f))
-                                    },
-                                    label = "saveButtonContent",
-                                ) { state ->
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center,
-                                    ) {
-                                        when (state) {
-                                            SaveButtonState.CONFIRMED -> {
-                                                Icon(
-                                                    Icons.Default.Check,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(stringResource(R.string.framing_save_confirmed), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                            }
-
-                                            SaveButtonState.MODIFIED -> {
-                                                Icon(
-                                                    Icons.Default.Save,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    stringResource(R.string.framing_save_changes),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                                Spacer(modifier = Modifier.width(8.dp))
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(7.dp)
-                                                        .clip(CircleShape)
-                                                        .background(MaterialTheme.colorScheme.tertiaryContainer),
-                                                )
-                                            }
-
-                                            SaveButtonState.DEFAULT -> {
-                                                Icon(
-                                                    Icons.Default.Save,
-                                                    contentDescription = null,
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                                Spacer(modifier = Modifier.width(6.dp))
-                                                Text(
-                                                    stringResource(R.string.framing_save_for_media),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            FilledTonalButton(
-                                onClick = {
-                                    performConfirmHaptic()
-                                    onStartFromThisWallpaper()
-                                },
-                                enabled = editingMedia != null,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Icon(
-                                    Icons.Default.PlayCircleOutline,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    stringResource(R.string.framing_start_from_wallpaper),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-
-                            OutlinedButton(
-                                onClick = { showApplyAlbumDialog = true },
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(
-                                    stringResource(R.string.framing_apply_to_album, albumName),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
-                                TextButton(
-                                    onClick = {
-                                        performConfirmHaptic()
-                                        onSaveGlobalDefault()
-                                    },
-                                ) {
-                                    Text(stringResource(R.string.framing_set_global_default))
-                                }
-                                if (editingMedia != null &&
-                                    (draftConfig.framingOrigin == ConfigOrigin.MEDIA ||
-                                        draftConfig.filterOrigin == ConfigOrigin.MEDIA)
-                                ) {
-                                    TextButton(
-                                        onClick = {
-                                            performConfirmHaptic()
-                                            onResetMediaOverride()
-                                        },
-                                    ) {
-                                        Text(stringResource(R.string.framing_remove_customization))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(if (isFloatingPip) 240.dp else 24.dp))
-            }
-            }
-        }
-
-        // Quick floating save button when the bottom save button is scrolled out of view
-        AnimatedVisibility(
-            visible = !isBottomSaveVisible &&
-                subTab != 1 &&
-                subTab != 4 &&
-                !isFullscreenPreview &&
-                editingMedia != null,
-            enter = fadeIn() + scaleIn(),
-            exit = fadeOut() + scaleOut(),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = floatingSaveBottomPadding),
-        ) {
-            Box {
-                SmallFloatingActionButton(
-                    onClick = triggerSaveForMedia,
-                    containerColor = saveContainerColor,
-                    contentColor = saveContentColor,
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    AnimatedContent(
-                        targetState = isSaveConfirmed,
-                        transitionSpec = {
-                            (fadeIn() + scaleIn(initialScale = 0.85f)) togetherWith
-                                (fadeOut() + scaleOut(targetScale = 0.85f))
-                        },
-                        label = "floatingSaveIcon",
-                    ) { confirmed ->
-                        Icon(
-                            imageVector = if (confirmed) Icons.Default.Check else Icons.Default.Save,
-                            contentDescription = stringResource(
-                                if (confirmed) R.string.timer_saved_cd else R.string.framing_save_for_media,
-                            ),
-                        )
-                    }
-                }
-                if (hasUnsavedDraftChanges && !isSaveConfirmed) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = 2.dp, y = (-2).dp)
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.tertiaryContainer)
-                            .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape),
+                    NeighborButton(false, hasNeighbor, height = 48.dp, onClick = { onGoToNeighbor(false) })
+                    SaveStateLabel(
+                        media = editingMedia,
+                        isSaving = isSaving,
+                        hasEdits = undoCount > 0,
+                        modifier = Modifier.weight(1f),
                     )
+                    NeighborButton(true, hasNeighbor, height = 48.dp, onClick = { onGoToNeighbor(true) })
                 }
             }
+
+            // One scroll position per tab
+            key(tab) {
+                Column(
+                    modifier = Modifier
+                        .then(
+                            when {
+                                isFloatingPip -> Modifier.weight(1f)
+                                tab == EditorTab.MORE -> Modifier.height(MORE_CONTROLS_HEIGHT)
+                                else -> Modifier.height(CONTROLS_HEIGHT)
+                            },
+                        )
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                ) {
+                    when (tab) {
+                        EditorTab.FRAMING -> FramingControls(
+                            framing = framing,
+                            surfaceW = surfaceW,
+                            surfaceH = surfaceH,
+                            mediaLogicalW = mediaLogicalW,
+                            mediaLogicalH = mediaLogicalH,
+                            enabled = editingMedia != null,
+                            isBackdropOpen = isBackdropOpen,
+                            isEyedropperActive = isEyedropperActive,
+                            onBackdropOpenChanged = { isBackdropOpen = it },
+                            onEyedropperActiveChanged = { isEyedropperActive = it },
+                            onSnapPulse = { fb ->
+                                snapFeedback = fb
+                                snapPulseCounter++
+                            },
+                            onChange = { updated, isContinuous -> applyFramingWithBounds(updated, isContinuous) },
+                        )
+
+                        EditorTab.EFFECTS -> EffectControls(
+                            filters = filters,
+                            enabled = editingMedia != null,
+                            onChange = onUpdateDraftFilters,
+                        )
+
+                        EditorTab.CROP -> CropControls(
+                            framing = framing,
+                            enabled = editingMedia != null,
+                            previewWithEffects = cropPreviewWithEffects,
+                            onPreviewWithEffectsChanged = { cropPreviewWithEffects = it },
+                            onChange = { updated, isContinuous -> applyFramingWithBounds(updated, isContinuous) },
+                        )
+
+                        EditorTab.MORE -> MoreControls(
+                            albumName = albumName,
+                            media = editingMedia,
+                            isLiveMedia = editingMedia != null && editingMedia.id == liveMediaId,
+                            framing = framing,
+                            settings = settings,
+                            videoDurationMs = videoDurationMs,
+                            isFloatingPreview = isFloatingPip,
+                            parallaxTestOffset = parallaxTestOffset,
+                            onChange = { updated, isContinuous -> applyFramingWithBounds(updated, isContinuous) },
+                            onScrubVideoTo = { scrubVideoPositionMs = it },
+                            onScrubFinished = { resumeAtMs ->
+                                scrubVideoPositionMs = null
+                                seekOnResumeMs = resumeAtMs
+                                seekOnResumeNonce++
+                            },
+                            onParallaxTestOffsetChanged = { parallaxTestOffset = it },
+                            onFloatingPreviewChanged = { isFloatingPreviewChosen = it },
+                            onTransitionModeSelected = onTransitionModeSelected,
+                            onTransitionDurationChanged = onTransitionDurationChanged,
+                            onSelectCurrentLiveMedia = onSelectCurrentLiveMedia,
+                            onStartFromThisWallpaper = {
+                                performConfirmHaptic()
+                                onStartFromThisWallpaper()
+                            },
+                            onResetMediaOverride = {
+                                performConfirmHaptic()
+                                onResetMediaOverride()
+                            },
+                            onApplyToAlbum = { showApplyAlbumDialog = true },
+                            onSaveGlobalDefault = {
+                                performConfirmHaptic()
+                                onSaveGlobalDefault()
+                            },
+                            onResetAll = {
+                                performConfirmHaptic()
+                                onResetAll()
+                            },
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                EditorActionButton(
+                    label = stringResource(R.string.action_undo),
+                    icon = Icons.AutoMirrored.Filled.Undo,
+                    enabled = undoCount > 0,
+                    onClick = onUndoLastEdit,
+                )
+                EditorActionButton(
+                    label = stringResource(R.string.action_redo),
+                    icon = Icons.AutoMirrored.Filled.Redo,
+                    enabled = redoCount > 0,
+                    onClick = onRedoLastEdit,
+                )
+                EditorActionButton(
+                    label = stringResource(R.string.editor_copy),
+                    icon = Icons.Default.ContentCopy,
+                    enabled = editingMedia != null && albumMedia.size > 1,
+                    onClick = { showCopySheet = true },
+                )
+            }
+
+            EditorTabBar(selected = tab, onSelect = { tab = it })
         }
 
         // Draggable Floating PiP Preview Window
-        if (isFloatingPip && !isFullscreenPreview && subTab != 1) {
+        if (isFloatingPip && !isFullscreenPreview) {
             val maxX = (containerWidthPx - pipWidthPx).coerceAtLeast(0).toFloat()
             val maxY = (containerHeightPx - pipHeightPx).coerceAtLeast(0).toFloat()
             val clampedX = pipOffsetX.coerceIn(0f, maxX)
@@ -1422,7 +718,7 @@ fun FramingEditorTab(
                 ) {
                     Row(
                         modifier = Modifier
-                            .pointerInput(Unit) {
+                            .pointerInput(maxX, maxY) {
                                 detectDragGestures { change, dragAmount ->
                                     change.consume()
                                     pipOffsetX = (pipOffsetX + dragAmount.x).coerceIn(0f, maxX)
@@ -1461,7 +757,7 @@ fun FramingEditorTab(
                             )
                         }
                         IconButton(
-                            onClick = { isFloatingPip = false },
+                            onClick = { isFloatingPreviewChosen = false },
                             modifier = Modifier.size(24.dp),
                         ) {
                             Icon(
@@ -1472,29 +768,7 @@ fun FramingEditorTab(
                         }
                     }
 
-                    LiveGlPreviewSurface(
-                        media = editingMedia,
-                        visualConfig = draftConfig,
-                        parallaxPreviewOffset = parallaxTestOffset,
-                        snapFeedback = snapFeedback,
-                        showZoomBadge = isGestureZooming,
-                        scrubVideoPositionMs = scrubVideoPositionMs,
-                        seekOnResumeMs = seekOnResumeMs,
-                        seekOnResumeNonce = seekOnResumeNonce,
-                        onMediaDimensionsReady = { w, h ->
-                            mediaLogicalW = w
-                            mediaLogicalH = h
-                        },
-                        onVideoDurationReady = { dur ->
-                            videoDurationMs = dur
-                        },
-                        onGestureStart = onPreviewGestureStart,
-                        onGestureEnd = onPreviewGestureEnd,
-                        onTransformGesture = onTransformGesture,
-                        eyedropperActive = isEyedropperActive,
-                        onEyedropperColorSampled = onEyedropperColorSampled,
-                        modifier = Modifier.height(previewSize.pipHeightDp.dp),
-                    )
+                    preview(Modifier.height(previewSize.pipHeightDp.dp), false)
                 }
             }
         }
@@ -1505,6 +779,7 @@ fun FramingEditorTab(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.94f))
+                    .navigationBarsPadding()
                     .padding(12.dp),
             ) {
                 Column(
@@ -1598,29 +873,7 @@ fun FramingEditorTab(
                             .fillMaxWidth(),
                         contentAlignment = Alignment.Center,
                     ) {
-                        LiveGlPreviewSurface(
-                            media = editingMedia,
-                            visualConfig = draftConfig,
-                            parallaxPreviewOffset = parallaxTestOffset,
-                            snapFeedback = snapFeedback,
-                            showZoomBadge = isGestureZooming,
-                            scrubVideoPositionMs = scrubVideoPositionMs,
-                            seekOnResumeMs = seekOnResumeMs,
-                            seekOnResumeNonce = seekOnResumeNonce,
-                            onMediaDimensionsReady = { w, h ->
-                                mediaLogicalW = w
-                                mediaLogicalH = h
-                            },
-                            onVideoDurationReady = { dur ->
-                                videoDurationMs = dur
-                            },
-                            onGestureStart = onPreviewGestureStart,
-                            onGestureEnd = onPreviewGestureEnd,
-                            onTransformGesture = onTransformGesture,
-                            eyedropperActive = isEyedropperActive,
-                            onEyedropperColorSampled = onEyedropperColorSampled,
-                            modifier = Modifier.fillMaxHeight(),
-                        )
+                        preview(Modifier.fillMaxHeight(), false)
                     }
 
                     Text(
@@ -1637,10 +890,9 @@ fun FramingEditorTab(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val compactPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1668,30 +920,6 @@ fun FramingEditorTab(
                                 )
                             }
                         }
-                        OutlinedButton(
-                            onClick = {
-                                performConfirmHaptic()
-                                onUpdateDraftFraming(FramingConfig(), false)
-                            },
-                            contentPadding = compactPadding,
-                            modifier = Modifier.weight(0.8f),
-                        ) {
-                            Text(stringResource(R.string.framing_action_reset_short), maxLines = 1, softWrap = false)
-                        }
-                        Button(
-                            onClick = {
-                                performConfirmHaptic()
-                                onSaveForMedia()
-                                isFullscreenPreview = false
-                            },
-                            enabled = editingMedia != null,
-                            contentPadding = compactPadding,
-                            modifier = Modifier.weight(1.3f),
-                        ) {
-                            Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.action_save), maxLines = 1, softWrap = false)
-                        }
                     }
                 }
             }
@@ -1712,6 +940,25 @@ fun FramingEditorTab(
         )
     }
 
+    if (showCopySheet && editingMedia != null) {
+        CopyEffectsSheet(
+            media = albumMedia,
+            currentMediaId = editingMedia.id,
+            previousMediaId = previousMediaId,
+            onDismiss = { showCopySheet = false },
+            onCopyFrom = { source ->
+                performConfirmHaptic()
+                onCopyEffectsFrom(source)
+                showCopySheet = false
+            },
+            onCopyTo = { ids ->
+                performConfirmHaptic()
+                onCopyEffectsTo(ids)
+                showCopySheet = false
+            },
+        )
+    }
+
     if (showApplyAlbumDialog) {
         ApplyToAlbumConfirmDialog(
             albumName = albumName,
@@ -1722,6 +969,872 @@ fun FramingEditorTab(
                 showApplyAlbumDialog = false
             },
         )
+    }
+}
+
+@Composable
+private fun EditorHeader(
+    albumName: String,
+    position: Int,
+    total: Int,
+    media: MediaItemEntity?,
+    onlyUnframed: Boolean,
+    onBack: () -> Unit,
+    onOpenMediaPicker: () -> Unit,
+    onToggleFavorite: (Long) -> Unit,
+    onOnlyUnframedChanged: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BackButton(onBack)
+        // Tapping the title opens the grid of the album
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(
+                    onClickLabel = stringResource(R.string.media_picker_title),
+                    onClick = onOpenMediaPicker,
+                )
+                .padding(horizontal = 4.dp, vertical = 4.dp),
+        ) {
+            Text(
+                text = albumName,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (position > 0) {
+                val numbers = NumberFormat.getIntegerInstance()
+                Text(
+                    text = stringResource(R.string.editor_position, numbers.format(position), numbers.format(total)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (media != null) {
+            FavoriteStarIconButton(isFavorite = media.isFavorite, onClick = { onToggleFavorite(media.id) })
+        }
+        Spacer(modifier = Modifier.width(4.dp))
+        FilterChip(
+            selected = onlyUnframed,
+            onClick = { onOnlyUnframedChanged(!onlyUnframed) },
+            label = { Text(stringResource(R.string.editor_only_unframed), maxLines = 1) },
+        )
+    }
+}
+
+@Composable
+private fun NeighborButton(
+    forward: Boolean,
+    isVisible: Boolean,
+    onClick: () -> Unit,
+    height: Dp = 120.dp,
+) {
+    // The room is kept, so that the preview stays centered
+    if (!isVisible) {
+        Spacer(modifier = Modifier.width(56.dp))
+        return
+    }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.size(width = 56.dp, height = height),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                if (forward) Icons.AutoMirrored.Filled.KeyboardArrowRight else Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                contentDescription = stringResource(
+                    if (forward) R.string.cd_editor_next_photo else R.string.cd_editor_previous_photo,
+                ),
+                modifier = Modifier.size(32.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SaveStateLabel(
+    media: MediaItemEntity?,
+    isSaving: Boolean,
+    hasEdits: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Text(
+        text = stringResource(
+            when {
+                media == null -> R.string.framing_no_media_short
+                isSaving -> R.string.editor_state_saving
+                !EditorNavigation.isFramed(media) -> R.string.editor_state_unframed
+                hasEdits -> R.string.editor_state_saved
+                else -> R.string.editor_state_framed
+            },
+        ),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun RowScope.EditorActionButton(
+    label: String,
+    icon: ImageVector,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        contentPadding = PaddingValues(horizontal = 8.dp),
+        modifier = Modifier
+            .weight(1f)
+            .height(46.dp),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun EditorTabBar(selected: EditorTab, onSelect: (EditorTab) -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
+    ) {
+        Row(modifier = Modifier.padding(4.dp)) {
+            EditorTab.entries.forEach { tab ->
+                val isSelected = tab == selected
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                        )
+                        .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(tab) })
+                        .padding(vertical = 10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Icon(tab.icon, contentDescription = null, modifier = Modifier.size(22.dp))
+                    Text(
+                        text = stringResource(tab.labelRes),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** One setting on one line. Once changed, its value becomes the button that resets it. */
+@Composable
+private fun AdjustmentRow(
+    label: String,
+    valueText: String,
+    value: Float,
+    neutral: Float,
+    range: ClosedFloatingPointRange<Float>,
+    step: Float,
+    enabled: Boolean,
+    onStep: (Float) -> Unit,
+    onSlide: (Float) -> Unit,
+    onReset: () -> Unit,
+) {
+    val isModified = abs(value - neutral) > step / 100f
+
+    fun stepped(direction: Int): Float =
+        (((value / step).roundToInt() + direction) * step).coerceIn(range.start, range.endInclusive)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(ROW_HEIGHT),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.width(80.dp),
+        )
+        IconButton(
+            onClick = { onStep(stepped(-1)) },
+            enabled = enabled && value > range.start + step / 100f,
+            modifier = Modifier.size(38.dp),
+        ) {
+            Icon(
+                Icons.Default.Remove,
+                contentDescription = stringResource(R.string.cd_editor_decrease, label),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Slider(
+            value = value.coerceIn(range.start, range.endInclusive),
+            onValueChange = onSlide,
+            valueRange = range,
+            enabled = enabled,
+            modifier = Modifier
+                .weight(1f)
+                .semantics { contentDescription = label },
+        )
+        IconButton(
+            onClick = { onStep(stepped(1)) },
+            enabled = enabled && value < range.endInclusive - step / 100f,
+            modifier = Modifier.size(38.dp),
+        ) {
+            Icon(
+                Icons.Default.Add,
+                contentDescription = stringResource(R.string.cd_editor_increase, label),
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Box(modifier = Modifier.width(80.dp), contentAlignment = Alignment.Center) {
+            if (isModified) {
+                Row(
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .clickable(
+                            enabled = enabled,
+                            onClickLabel = stringResource(R.string.cd_framing_reset_param, label),
+                            role = Role.Button,
+                            onClick = onReset,
+                        )
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Text(
+                        text = valueText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                    Icon(
+                        Icons.Default.RestartAlt,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(14.dp),
+                    )
+                }
+            } else {
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun percentText(value: Float): String =
+    stringResource(R.string.format_percent, (value * 100f).roundToInt())
+
+@Composable
+private fun FramingControls(
+    framing: FramingConfig,
+    surfaceW: Int,
+    surfaceH: Int,
+    mediaLogicalW: Int,
+    mediaLogicalH: Int,
+    enabled: Boolean,
+    isBackdropOpen: Boolean,
+    isEyedropperActive: Boolean,
+    onBackdropOpenChanged: (Boolean) -> Unit,
+    onEyedropperActiveChanged: (Boolean) -> Unit,
+    onSnapPulse: (SnapFeedback) -> Unit,
+    onChange: (FramingConfig, Boolean) -> Unit,
+) {
+    val bounds = remember(framing, surfaceW, surfaceH, mediaLogicalW, mediaLogicalH) {
+        FramingBoundsMath.computeOffsetBounds(
+            framing = framing,
+            surfaceWidth = surfaceW,
+            surfaceHeight = surfaceH,
+            logicalMediaWidth = mediaLogicalW,
+            logicalMediaHeight = mediaLogicalH,
+        )
+    }
+    val limitX = if (framing.constrainToBounds) bounds.maxOffsetX.coerceAtLeast(0.01f) else 1.5f
+    val limitY = if (framing.constrainToBounds) bounds.maxOffsetY.coerceAtLeast(0.01f) else 1.5f
+    val scope = rememberCoroutineScope()
+    val backdropPosition = remember { BringIntoViewRequester() }
+
+    ChoiceRow(
+        label = null,
+        options = listOf(
+            FitMode.CROP to R.string.framing_fit_crop,
+            FitMode.FIT to R.string.framing_fit_fit,
+            FitMode.STRETCH to R.string.framing_fit_stretch,
+        ),
+        selected = framing.fitMode,
+        enabled = enabled,
+        onSelect = { onChange(framing.copy(fitMode = it), false) },
+    )
+
+    AdjustmentRow(
+        label = stringResource(R.string.framing_zoom_label),
+        valueText = stringResource(
+            R.string.framing_zoom_value,
+            String.format(Locale.getDefault(), "%.2f", framing.zoom),
+        ),
+        value = framing.zoom,
+        neutral = 1f,
+        range = 0.25f..5f,
+        step = 0.01f,
+        enabled = enabled,
+        onStep = { onChange(framing.copy(zoom = it), false) },
+        onSlide = { onChange(framing.copy(zoom = FramingBoundsMath.snapZoom(it)), true) },
+        onReset = { onChange(framing.copy(zoom = 1f), false) },
+    )
+    AdjustmentRow(
+        label = stringResource(R.string.framing_offset_x_label),
+        valueText = percentText(framing.offsetX),
+        value = framing.offsetX,
+        neutral = 0f,
+        range = -limitX..limitX,
+        step = 0.01f,
+        enabled = enabled && (!framing.constrainToBounds || bounds.maxOffsetX > 0.005f),
+        onStep = {
+            if (it == 0f) onSnapPulse(SnapFeedback(snappedX = true))
+            onChange(framing.copy(offsetX = it), false)
+        },
+        onSlide = { raw ->
+            val (snapped, didSnap) = FramingBoundsMath.snapOffsetX(raw)
+            if (didSnap) onSnapPulse(SnapFeedback(snappedX = true))
+            onChange(framing.copy(offsetX = snapped), true)
+        },
+        onReset = { onChange(framing.copy(offsetX = 0f), false) },
+    )
+    AdjustmentRow(
+        label = stringResource(R.string.framing_offset_y_label),
+        valueText = percentText(framing.offsetY),
+        value = framing.offsetY,
+        neutral = 0f,
+        range = -limitY..limitY,
+        step = 0.01f,
+        enabled = enabled && (!framing.constrainToBounds || bounds.maxOffsetY > 0.005f),
+        onStep = {
+            if (it == 0f) onSnapPulse(SnapFeedback(snappedY = true))
+            onChange(framing.copy(offsetY = it), false)
+        },
+        onSlide = { raw ->
+            val (snapped, didSnap) = FramingBoundsMath.snapOffsetY(raw)
+            if (didSnap) onSnapPulse(SnapFeedback(snappedY = true))
+            onChange(framing.copy(offsetY = snapped), true)
+        },
+        onReset = { onChange(framing.copy(offsetY = 0f), false) },
+    )
+    ChoiceRow(
+        label = stringResource(R.string.framing_bounds_label),
+        options = listOf(
+            false to R.string.framing_bounds_free,
+            true to R.string.framing_bounds_constrained,
+        ),
+        selected = framing.constrainToBounds,
+        enabled = enabled,
+        onSelect = { onChange(framing.copy(constrainToBounds = it), false) },
+    )
+
+    fun openBackdrop() {
+        onBackdropOpenChanged(true)
+        scope.launch {
+            // Once the settings just opened are laid out
+            repeat(2) { withFrameNanos {} }
+            backdropPosition.bringIntoView()
+        }
+    }
+    Column(modifier = Modifier.bringIntoViewRequester(backdropPosition)) {
+        ChoiceRow(
+            label = stringResource(R.string.framing_backdrop_label),
+            options = listOf(
+                BackdropMode.SOLID_COLOR to R.string.backdrop_mode_solid,
+                BackdropMode.AMBIENT_BLUR to R.string.backdrop_mode_ambient_blur,
+            ),
+            selected = framing.backdropMode,
+            enabled = enabled,
+            onSelect = {
+                if (it != framing.backdropMode) onChange(framing.copy(backdropMode = it), false)
+                openBackdrop()
+            },
+        ) {
+            IconButton(
+                onClick = { if (isBackdropOpen) onBackdropOpenChanged(false) else openBackdrop() },
+                enabled = enabled,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    if (isBackdropOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = stringResource(
+                        if (isBackdropOpen) R.string.cd_backdrop_close else R.string.cd_backdrop_open,
+                    ),
+                )
+            }
+        }
+        if (isBackdropOpen) {
+            Column(
+                modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                BackdropControlsSection(
+                    framing = framing,
+                    canUseEyedropper = enabled,
+                    isEyedropperActive = isEyedropperActive,
+                    onToggleEyedropper = { onEyedropperActiveChanged(!isEyedropperActive) },
+                    onCancelEyedropper = { onEyedropperActiveChanged(false) },
+                    onChange = onChange,
+                )
+                HorizontalDivider()
+            }
+        }
+    }
+
+    fun rotated(degrees: Float) = framing.copy(
+        rotationDegrees = degrees,
+        // Refit as soon as the photo leaves 0°
+        fitAfterRotation = framing.fitAfterRotation || (abs(framing.rotationDegrees) < 0.01f && abs(degrees) > 0.01f),
+    )
+    AdjustmentRow(
+        label = stringResource(R.string.framing_angle_label),
+        valueText = stringResource(R.string.framing_degrees_value, framing.rotationDegrees.roundToInt()),
+        value = framing.rotationDegrees,
+        neutral = 0f,
+        range = -180f..180f,
+        step = 1f,
+        enabled = enabled,
+        onStep = { onChange(rotated(it), false) },
+        onSlide = { onChange(rotated(FramingBoundsMath.snapRotation(it).first), true) },
+        onReset = { onChange(framing.copy(rotationDegrees = 0f, fitAfterRotation = false), false) },
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        ToggleButton(
+            label = stringResource(R.string.editor_rotate_90),
+            icon = Icons.AutoMirrored.Filled.RotateRight,
+            description = stringResource(R.string.cd_editor_rotate),
+            isOn = false,
+            enabled = enabled,
+            onClick = { onChange(FramingBoundsMath.rotateQuarterTurn(framing), false) },
+        )
+        ToggleButton(
+            label = stringResource(R.string.editor_mirror),
+            icon = Icons.Default.Flip,
+            description = stringResource(R.string.cd_editor_mirror_horizontal),
+            isOn = FramingBoundsMath.isMirroredOnScreen(framing, horizontal = true),
+            enabled = enabled,
+            onClick = { onChange(FramingBoundsMath.toggleMirrorOnScreen(framing, horizontal = true), false) },
+        )
+        ToggleButton(
+            label = stringResource(R.string.editor_mirror),
+            icon = Icons.Default.Flip,
+            iconRotation = 90f,
+            description = stringResource(R.string.cd_editor_mirror_vertical),
+            isOn = FramingBoundsMath.isMirroredOnScreen(framing, horizontal = false),
+            enabled = enabled,
+            onClick = { onChange(FramingBoundsMath.toggleMirrorOnScreen(framing, horizontal = false), false) },
+        )
+    }
+    if (abs(framing.rotationDegrees) > 0.1f) {
+        SwitchRow(
+            title = stringResource(R.string.framing_fit_after_rotation),
+            description = null,
+            isChecked = framing.fitAfterRotation,
+            onCheckedChange = { onChange(framing.copy(fitAfterRotation = it), false) },
+        )
+    }
+    Spacer(modifier = Modifier.height(8.dp))
+}
+
+/** A few exclusive choices on one line, as high as an [AdjustmentRow]. */
+@Composable
+private fun <T> ChoiceRow(
+    label: String?,
+    options: List<Pair<T, Int>>,
+    selected: T,
+    enabled: Boolean,
+    onSelect: (T) -> Unit,
+    trailing: @Composable () -> Unit = {},
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(ROW_HEIGHT),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (label != null) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.width(80.dp),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(38.dp)
+                .clip(RoundedCornerShape(19.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .selectableGroup(),
+        ) {
+            options.forEach { (value, labelRes) ->
+                val isSelected = value == selected
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(19.dp))
+                        .background(
+                            if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                        )
+                        .selectable(
+                            selected = isSelected,
+                            enabled = enabled,
+                            role = Role.RadioButton,
+                            onClick = { onSelect(value) },
+                        )
+                        .padding(horizontal = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(labelRes),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurface
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+        trailing()
+    }
+}
+
+@Composable
+private fun RowScope.ToggleButton(
+    label: String,
+    icon: ImageVector,
+    description: String,
+    isOn: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    iconRotation: Float = 0f,
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = enabled,
+        contentPadding = PaddingValues(horizontal = 8.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = if (isOn) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            },
+            contentColor = if (isOn) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
+        ),
+        modifier = Modifier
+            .weight(1f)
+            .height(42.dp),
+    ) {
+        Icon(
+            icon,
+            contentDescription = description,
+            modifier = Modifier
+                .size(18.dp)
+                .rotate(iconRotation),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(label, maxLines = 1)
+    }
+}
+
+@Composable
+private fun EffectControls(
+    filters: FilterConfig,
+    enabled: Boolean,
+    onChange: (FilterConfig, Boolean) -> Unit,
+) {
+    @Composable
+    fun effect(labelRes: Int, value: Float, neutral: Float, range: ClosedFloatingPointRange<Float>, with: (Float) -> FilterConfig) {
+        AdjustmentRow(
+            label = stringResource(labelRes),
+            valueText = percentText(value),
+            value = value,
+            neutral = neutral,
+            range = range,
+            step = 0.01f,
+            enabled = enabled,
+            onStep = { onChange(with(it), false) },
+            onSlide = { onChange(with(it), true) },
+            onReset = { onChange(with(neutral), false) },
+        )
+    }
+
+    effect(R.string.filter_brightness_label, filters.brightness, 0f, -0.5f..0.5f) { filters.copy(brightness = it) }
+    effect(R.string.filter_contrast_label, filters.contrast, 1f, 0.5f..2f) { filters.copy(contrast = it) }
+    effect(R.string.filter_saturation_label, filters.saturation, 1f, 0f..2f) { filters.copy(saturation = it) }
+    effect(R.string.filter_blur_label, filters.blurStrength, 0f, 0f..1f) { filters.copy(blurStrength = it) }
+    effect(R.string.filter_vignette_label, filters.vignetteStrength, 0f, 0f..1f) { filters.copy(vignetteStrength = it) }
+}
+
+@Composable
+private fun CropControls(
+    framing: FramingConfig,
+    enabled: Boolean,
+    previewWithEffects: Boolean,
+    onPreviewWithEffectsChanged: (Boolean) -> Unit,
+    onChange: (FramingConfig, Boolean) -> Unit,
+) {
+    val crop = FramingBoundsMath.sanitizeCrop(framing)
+
+    @Composable
+    fun edge(labelRes: Int, value: Float, opposite: Float, with: (Float) -> FramingConfig) {
+        val max = (FramingBoundsMath.MAX_CROP_MARGIN - opposite).coerceAtLeast(0.01f)
+        AdjustmentRow(
+            label = stringResource(labelRes),
+            valueText = percentText(value),
+            value = value,
+            neutral = 0f,
+            range = 0f..max,
+            step = 0.01f,
+            enabled = enabled,
+            onStep = { onChange(with(it), false) },
+            onSlide = { onChange(with(it), true) },
+            onReset = { onChange(with(0f), false) },
+        )
+    }
+
+    edge(R.string.crop_edge_top, crop.top, crop.bottom) { framing.copy(cropTop = it) }
+    edge(R.string.crop_edge_bottom, crop.bottom, crop.top) { framing.copy(cropBottom = it) }
+    edge(R.string.crop_edge_left, crop.left, crop.right) { framing.copy(cropLeft = it) }
+    edge(R.string.crop_edge_right, crop.right, crop.left) { framing.copy(cropRight = it) }
+    FilterChip(
+        selected = previewWithEffects,
+        onClick = { onPreviewWithEffectsChanged(!previewWithEffects) },
+        label = { Text(stringResource(R.string.crop_show_result)) },
+        leadingIcon = if (previewWithEffects) {
+            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+        } else {
+            null
+        },
+    )
+}
+
+/** Everything that is not part of the daily routine, one closed section per subject. */
+@Composable
+private fun MoreControls(
+    albumName: String,
+    media: MediaItemEntity?,
+    isLiveMedia: Boolean,
+    framing: FramingConfig,
+    settings: AppSettings,
+    videoDurationMs: Long,
+    isFloatingPreview: Boolean,
+    parallaxTestOffset: Float,
+    onChange: (FramingConfig, Boolean) -> Unit,
+    onScrubVideoTo: (Long) -> Unit,
+    onScrubFinished: (Long) -> Unit,
+    onParallaxTestOffsetChanged: (Float) -> Unit,
+    onFloatingPreviewChanged: (Boolean) -> Unit,
+    onTransitionModeSelected: (TransitionMode) -> Unit,
+    onTransitionDurationChanged: (Int) -> Unit,
+    onSelectCurrentLiveMedia: () -> Unit,
+    onStartFromThisWallpaper: () -> Unit,
+    onResetMediaOverride: () -> Unit,
+    onApplyToAlbum: () -> Unit,
+    onSaveGlobalDefault: () -> Unit,
+    onResetAll: () -> Unit,
+) {
+    if (media?.mediaType == MediaType.VIDEO && videoDurationMs > 500L) {
+        VideoTrimSection(
+            framing = framing,
+            durationMs = videoDurationMs,
+            onScrubVideoTo = onScrubVideoTo,
+            onScrubFinished = onScrubFinished,
+            onChange = onChange,
+        )
+        HorizontalDivider()
+    }
+
+    MoreSection(R.string.more_this_photo) {
+        Button(onClick = onStartFromThisWallpaper, enabled = media != null, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Default.PlayCircleOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                stringResource(R.string.framing_start_from_wallpaper),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (!isLiveMedia) {
+            OutlinedButton(onClick = onSelectCurrentLiveMedia, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.more_edit_current_wallpaper))
+            }
+        }
+        if (media?.framingOverrideJson != null || media?.filterOverrideJson != null) {
+            OutlinedButton(onClick = onResetMediaOverride, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.framing_remove_customization))
+            }
+        }
+    }
+
+    MoreSection(R.string.more_whole_album) {
+        OutlinedButton(onClick = onApplyToAlbum, enabled = media != null, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                stringResource(R.string.framing_apply_to_album, albumName),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        OutlinedButton(onClick = onSaveGlobalDefault, enabled = media != null, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.framing_set_global_default))
+        }
+    }
+
+    SwitchRow(
+        title = stringResource(R.string.framing_parallax_title),
+        description = stringResource(R.string.framing_parallax_desc),
+        isChecked = framing.parallaxEnabled,
+        onCheckedChange = { onChange(framing.copy(parallaxEnabled = it), false) },
+    )
+    if (framing.parallaxEnabled) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(stringResource(R.string.framing_parallax_page_start), style = MaterialTheme.typography.labelSmall)
+            Slider(
+                value = parallaxTestOffset,
+                onValueChange = onParallaxTestOffsetChanged,
+                modifier = Modifier.weight(1f),
+            )
+            Text(stringResource(R.string.framing_parallax_page_end), style = MaterialTheme.typography.labelSmall)
+        }
+    }
+
+    MoreSection(R.string.framing_tab_transitions) {
+        TransitionsControlsSection(
+            settings = settings,
+            onTransitionModeSelected = onTransitionModeSelected,
+            onTransitionDurationChanged = onTransitionDurationChanged,
+        )
+    }
+
+    SwitchRow(
+        title = stringResource(R.string.more_floating_preview),
+        description = null,
+        isChecked = isFloatingPreview,
+        onCheckedChange = onFloatingPreviewChanged,
+    )
+
+    // At the very end, far from the buttons used all the time
+    HorizontalDivider(modifier = Modifier.padding(top = 20.dp, bottom = 8.dp))
+    TextButton(
+        onClick = onResetAll,
+        enabled = media != null,
+        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+    ) {
+        Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(stringResource(R.string.more_reset_all))
+    }
+    Spacer(modifier = Modifier.height(if (isFloatingPreview) 240.dp else 12.dp))
+}
+
+@Composable
+private fun MoreSection(titleRes: Int, content: @Composable ColumnScope.() -> Unit) {
+    var isOpen by rememberSaveable(titleRes) { mutableStateOf(false) }
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { isOpen = !isOpen }
+                .heightIn(min = 52.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(titleRes),
+                style = MaterialTheme.typography.titleSmall,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                if (isOpen) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                contentDescription = stringResource(if (isOpen) R.string.cd_collapse else R.string.cd_expand),
+            )
+        }
+        AnimatedVisibility(visible = isOpen) {
+            Column(
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                content = content,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    description: String?,
+    isChecked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .toggleable(value = isChecked, role = Role.Switch, onValueChange = onCheckedChange)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall)
+            if (description != null) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Switch(checked = isChecked, onCheckedChange = null)
     }
 }
 
@@ -1751,7 +1864,7 @@ private fun FavoriteStarIconButton(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TransitionsControlsSection(
+internal fun TransitionsControlsSection(
     settings: AppSettings,
     onTransitionModeSelected: (TransitionMode) -> Unit,
     onTransitionDurationChanged: (Int) -> Unit,
@@ -1815,282 +1928,6 @@ private fun TransitionsControlsSection(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FramingControlsSection(
-    framing: FramingConfig,
-    isVideo: Boolean,
-    videoDurationMs: Long,
-    surfaceW: Int,
-    surfaceH: Int,
-    mediaLogicalW: Int,
-    mediaLogicalH: Int,
-    onScrubVideoTo: (Long) -> Unit,
-    onScrubFinished: (resumeAtMs: Long) -> Unit,
-    onSnapPulse: (SnapFeedback) -> Unit,
-    onChange: (FramingConfig, Boolean) -> Unit,
-) {
-    if (isVideo && videoDurationMs > 500L) {
-        VideoTrimSection(
-            framing = framing,
-            durationMs = videoDurationMs,
-            onScrubVideoTo = onScrubVideoTo,
-            onScrubFinished = onScrubFinished,
-            onChange = onChange,
-        )
-        HorizontalDivider()
-    }
-
-    val bounds = remember(
-        framing.fitMode,
-        framing.zoom,
-        framing.rotationDegrees,
-        framing.fitAfterRotation,
-        framing.cropLeft,
-        framing.cropTop,
-        framing.cropRight,
-        framing.cropBottom,
-        surfaceW,
-        surfaceH,
-        mediaLogicalW,
-        mediaLogicalH,
-    ) {
-        FramingBoundsMath.computeOffsetBounds(
-            framing = framing,
-            surfaceWidth = surfaceW,
-            surfaceHeight = surfaceH,
-            logicalMediaWidth = mediaLogicalW,
-            logicalMediaHeight = mediaLogicalH,
-        )
-    }
-    val sliderLimitX = if (framing.constrainToBounds) bounds.maxOffsetX.coerceAtLeast(0.01f) else 1.5f
-    val sliderLimitY = if (framing.constrainToBounds) bounds.maxOffsetY.coerceAtLeast(0.01f) else 1.5f
-
-    Text(stringResource(R.string.framing_fit_mode_label), style = MaterialTheme.typography.labelLarge)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(
-            FitMode.CROP to R.string.framing_fit_crop,
-            FitMode.FIT to R.string.framing_fit_fit,
-            FitMode.STRETCH to R.string.framing_fit_stretch,
-        ).forEach { (mode, labelRes) ->
-            FilterChip(
-                selected = framing.fitMode == mode,
-                onClick = { onChange(framing.copy(fitMode = mode), false) },
-                label = { Text(stringResource(labelRes)) },
-            )
-        }
-    }
-
-    Text(stringResource(R.string.framing_bounds_label), style = MaterialTheme.typography.labelLarge)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-            selected = !framing.constrainToBounds,
-            onClick = { onChange(framing.copy(constrainToBounds = false), false) },
-            label = { Text(stringResource(R.string.framing_bounds_free_default)) },
-            leadingIcon = { Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        )
-        FilterChip(
-            selected = framing.constrainToBounds,
-            onClick = { onChange(framing.copy(constrainToBounds = true), false) },
-            label = { Text(stringResource(R.string.framing_bounds_constrained)) },
-            leadingIcon = { Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        )
-    }
-    Text(
-        text = stringResource(
-            if (framing.constrainToBounds) {
-                R.string.framing_bounds_constrained_desc
-            } else {
-                R.string.framing_bounds_free_desc
-            },
-        ),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-
-    val zoomLabel = stringResource(R.string.framing_zoom_label)
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(zoomLabel, style = MaterialTheme.typography.bodyMedium)
-                Text(
-                    text = stringResource(
-                        R.string.framing_zoom_value,
-                        String.format(Locale.getDefault(), "%.2f", framing.zoom),
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable { onChange(framing.copy(zoom = 1.0f), false) }
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = {
-                        val stepped = (((framing.zoom * 100f).roundToInt() - 1) / 100f).coerceIn(0.25f, 5.0f)
-                        onChange(framing.copy(zoom = stepped), false)
-                    },
-                    enabled = framing.zoom > 0.251f,
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(Icons.Default.Remove, contentDescription = stringResource(R.string.cd_framing_zoom_decrease), modifier = Modifier.size(16.dp))
-                }
-                Text(stringResource(R.string.framing_zoom_step), style = MaterialTheme.typography.labelSmall)
-                IconButton(
-                    onClick = {
-                        val stepped = (((framing.zoom * 100f).roundToInt() + 1) / 100f).coerceIn(0.25f, 5.0f)
-                        onChange(framing.copy(zoom = stepped), false)
-                    },
-                    enabled = framing.zoom < 4.999f,
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = stringResource(R.string.cd_framing_zoom_increase), modifier = Modifier.size(16.dp))
-                }
-                IconButton(
-                    onClick = { onChange(framing.copy(zoom = 1.0f), false) },
-                    modifier = Modifier.size(28.dp),
-                ) {
-                    Icon(
-                        Icons.Default.RestartAlt,
-                        contentDescription = stringResource(R.string.cd_framing_reset_param, zoomLabel),
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
-        Slider(
-            value = framing.zoom,
-            onValueChange = { raw ->
-                onChange(framing.copy(zoom = FramingBoundsMath.snapZoom(raw)), true)
-            },
-            valueRange = 0.25f..5.0f,
-        )
-    }
-
-    SteppedOffsetSlider(
-        label = stringResource(R.string.framing_offset_x_label),
-        value = framing.offsetX,
-        limit = sliderLimitX,
-        enabled = !framing.constrainToBounds || bounds.maxOffsetX > 0.005f,
-        onStepChange = { stepped ->
-            if (stepped == 0f) onSnapPulse(SnapFeedback(snappedX = true))
-            onChange(framing.copy(offsetX = stepped), false)
-        },
-        onSliderChange = { raw ->
-            val (snapped, didSnap) = FramingBoundsMath.snapOffsetX(raw)
-            if (didSnap) onSnapPulse(SnapFeedback(snappedX = true))
-            onChange(framing.copy(offsetX = snapped), true)
-        },
-        onReset = { onChange(framing.copy(offsetX = 0f), false) },
-    )
-
-    SteppedOffsetSlider(
-        label = stringResource(R.string.framing_offset_y_label),
-        value = framing.offsetY,
-        limit = sliderLimitY,
-        enabled = !framing.constrainToBounds || bounds.maxOffsetY > 0.005f,
-        onStepChange = { stepped ->
-            if (stepped == 0f) onSnapPulse(SnapFeedback(snappedY = true))
-            onChange(framing.copy(offsetY = stepped), false)
-        },
-        onSliderChange = { raw ->
-            val (snapped, didSnap) = FramingBoundsMath.snapOffsetY(raw)
-            if (didSnap) onSnapPulse(SnapFeedback(snappedY = true))
-            onChange(framing.copy(offsetY = snapped), true)
-        },
-        onReset = { onChange(framing.copy(offsetY = 0f), false) },
-    )
-
-    Text(stringResource(R.string.framing_rotation_label), style = MaterialTheme.typography.labelLarge)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        listOf(-90f, 0f, 90f, 180f).forEach { deg ->
-            val degInt = deg.roundToInt()
-            val degLabel = if (degInt > 0 && degInt != 180) {
-                stringResource(R.string.framing_degrees_positive_value, degInt)
-            } else {
-                stringResource(R.string.framing_degrees_value, degInt)
-            }
-            FilterChip(
-                selected = framing.rotationDegrees.roundToInt() == degInt,
-                onClick = {
-                    val nextFitAfterRot = when {
-                        deg == 0f -> false
-                        kotlin.math.abs(framing.rotationDegrees) < 0.01f -> true
-                        else -> framing.fitAfterRotation
-                    }
-                    onChange(
-                        framing.copy(rotationDegrees = deg, fitAfterRotation = nextFitAfterRot),
-                        false,
-                    )
-                },
-                label = { Text(degLabel) },
-            )
-        }
-    }
-    if (kotlin.math.abs(framing.rotationDegrees) > 0.1f) {
-        FilterChip(
-            selected = framing.fitAfterRotation,
-            onClick = {
-                onChange(framing.copy(fitAfterRotation = !framing.fitAfterRotation), false)
-            },
-            label = { Text(stringResource(R.string.framing_fit_after_rotation)) },
-            leadingIcon = if (framing.fitAfterRotation) {
-                { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
-            } else {
-                null
-            },
-        )
-    }
-    LabeledSlider(
-        label = stringResource(R.string.framing_fine_angle_label),
-        valueText = stringResource(R.string.framing_degrees_value, framing.rotationDegrees.roundToInt()),
-        value = framing.rotationDegrees,
-        valueRange = -180f..180f,
-        onValueChange = { raw ->
-            val (snapped, _) = FramingBoundsMath.snapRotation(raw)
-            val nextFitAfterRot = if (kotlin.math.abs(framing.rotationDegrees) < 0.01f &&
-                kotlin.math.abs(snapped) > 0.01f
-            ) {
-                true
-            } else {
-                framing.fitAfterRotation
-            }
-            onChange(framing.copy(rotationDegrees = snapped, fitAfterRotation = nextFitAfterRot), true)
-        },
-        onReset = { onChange(framing.copy(rotationDegrees = 0f, fitAfterRotation = false), false) },
-    )
-
-    HorizontalDivider()
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(stringResource(R.string.framing_parallax_title), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = stringResource(R.string.framing_parallax_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Switch(
-            checked = framing.parallaxEnabled,
-            onCheckedChange = { onChange(framing.copy(parallaxEnabled = it), false) },
-        )
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
 private fun BackdropControlsSection(
     framing: FramingConfig,
     canUseEyedropper: Boolean,
@@ -2099,27 +1936,6 @@ private fun BackdropControlsSection(
     onCancelEyedropper: () -> Unit,
     onChange: (FramingConfig, Boolean) -> Unit,
 ) {
-    Text(
-        text = stringResource(R.string.backdrop_intro),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(
-            selected = framing.backdropMode == BackdropMode.SOLID_COLOR,
-            onClick = { onChange(framing.copy(backdropMode = BackdropMode.SOLID_COLOR), false) },
-            label = { Text(stringResource(R.string.backdrop_mode_solid)) },
-            leadingIcon = { Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        )
-        FilterChip(
-            selected = framing.backdropMode == BackdropMode.AMBIENT_BLUR,
-            onClick = { onChange(framing.copy(backdropMode = BackdropMode.AMBIENT_BLUR), false) },
-            label = { Text(stringResource(R.string.backdrop_mode_ambient_blur)) },
-            leadingIcon = { Icon(Icons.Default.BlurOn, contentDescription = null, modifier = Modifier.size(16.dp)) },
-        )
-    }
-
     if (framing.backdropMode == BackdropMode.AMBIENT_BLUR) {
         LabeledSlider(
             label = stringResource(R.string.backdrop_ambient_blur_strength),
@@ -2137,7 +1953,6 @@ private fun BackdropControlsSection(
 
         var hexInput by remember(framing.backdropColorArgb) { mutableStateOf(formattedHex) }
 
-        Text(stringResource(R.string.backdrop_quick_palette), style = MaterialTheme.typography.labelLarge)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -2250,8 +2065,6 @@ private fun BackdropControlsSection(
         }
     }
 
-    HorizontalDivider()
-
     LabeledSlider(
         label = stringResource(R.string.backdrop_edge_fade_label),
         valueText = stringResource(R.string.format_percent, (framing.edgeFeatherStrength * 100f).roundToInt()),
@@ -2262,6 +2075,11 @@ private fun BackdropControlsSection(
     )
     Text(
         text = stringResource(R.string.backdrop_edge_fade_desc),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(
+        text = stringResource(R.string.backdrop_intro),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
@@ -2285,163 +2103,6 @@ private fun RgbChannelSlider(
             value = value.toFloat(),
             onValueChange = { onChange(it.roundToInt().coerceIn(0, 255)) },
             valueRange = 0f..255f,
-        )
-    }
-}
-
-@Composable
-private fun FilterControlsSection(
-    filters: FilterConfig,
-    onChange: (FilterConfig, Boolean) -> Unit,
-) {
-    LabeledSlider(
-        label = stringResource(R.string.filter_brightness_label),
-        valueText = stringResource(R.string.format_percent, (filters.brightness * 100f).roundToInt()),
-        value = filters.brightness,
-        valueRange = -0.5f..0.5f,
-        onValueChange = { onChange(filters.copy(brightness = it), true) },
-        onReset = { onChange(filters.copy(brightness = 0f), false) },
-    )
-    LabeledSlider(
-        label = stringResource(R.string.filter_contrast_label),
-        valueText = stringResource(R.string.format_percent, (filters.contrast * 100f).roundToInt()),
-        value = filters.contrast,
-        valueRange = 0.5f..2.0f,
-        onValueChange = { onChange(filters.copy(contrast = it), true) },
-        onReset = { onChange(filters.copy(contrast = 1f), false) },
-    )
-    LabeledSlider(
-        label = stringResource(R.string.filter_saturation_label),
-        valueText = stringResource(R.string.format_percent, (filters.saturation * 100f).roundToInt()),
-        value = filters.saturation,
-        valueRange = 0f..2.0f,
-        onValueChange = { onChange(filters.copy(saturation = it), true) },
-        onReset = { onChange(filters.copy(saturation = 1f), false) },
-    )
-    LabeledSlider(
-        label = stringResource(R.string.filter_blur_label),
-        valueText = stringResource(R.string.format_percent, (filters.blurStrength * 100f).roundToInt()),
-        value = filters.blurStrength,
-        valueRange = 0f..1f,
-        onValueChange = { onChange(filters.copy(blurStrength = it), true) },
-        onReset = { onChange(filters.copy(blurStrength = 0f), false) },
-    )
-    LabeledSlider(
-        label = stringResource(R.string.filter_vignette_label),
-        valueText = stringResource(R.string.format_percent, (filters.vignetteStrength * 100f).roundToInt()),
-        value = filters.vignetteStrength,
-        valueRange = 0f..1f,
-        onValueChange = { onChange(filters.copy(vignetteStrength = it), true) },
-        onReset = { onChange(filters.copy(vignetteStrength = 0f), false) },
-    )
-    TextButton(onClick = { onChange(FilterConfig(), false) }) {
-        Icon(Icons.Default.RestartAlt, contentDescription = null, modifier = Modifier.size(16.dp))
-        Spacer(modifier = Modifier.width(4.dp))
-        Text(stringResource(R.string.filter_reset_all))
-    }
-}
-
-@Composable
-private fun SteppedOffsetSlider(
-    label: String,
-    value: Float,
-    limit: Float,
-    enabled: Boolean,
-    onStepChange: (Float) -> Unit,
-    onSliderChange: (Float) -> Unit,
-    onReset: () -> Unit,
-) {
-    val valueText = stringResource(R.string.format_percent, (value * 100f).roundToInt())
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                Text(
-                    text = valueText,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (enabled) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(enabled = enabled, onClick = onReset)
-                        .padding(horizontal = 4.dp, vertical = 2.dp),
-                )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    onClick = {
-                        val stepped = (((value * 100f).roundToInt() - 1) / 100f).coerceIn(-limit, limit)
-                        onStepChange(stepped)
-                    },
-                    enabled = enabled && value > -limit + 0.001f,
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        Icons.Default.Remove,
-                        contentDescription = stringResource(R.string.cd_framing_offset_decrease, label),
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.framing_offset_step),
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-                IconButton(
-                    onClick = {
-                        val stepped = (((value * 100f).roundToInt() + 1) / 100f).coerceIn(-limit, limit)
-                        onStepChange(stepped)
-                    },
-                    enabled = enabled && value < limit - 0.001f,
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        Icons.Default.Add,
-                        contentDescription = stringResource(R.string.cd_framing_offset_increase, label),
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-                IconButton(
-                    onClick = onReset,
-                    enabled = enabled,
-                    modifier = Modifier.size(28.dp),
-                ) {
-                    Icon(
-                        Icons.Default.RestartAlt,
-                        contentDescription = stringResource(R.string.cd_framing_reset_param, label),
-                        modifier = Modifier.size(16.dp),
-                    )
-                }
-            }
-        }
-        Slider(
-            value = value.coerceIn(-limit, limit),
-            onValueChange = onSliderChange,
-            valueRange = -limit..limit,
-            enabled = enabled,
         )
     }
 }
@@ -2717,80 +2378,15 @@ private fun ApplyToAlbumConfirmDialog(
 }
 
 @Composable
-private fun CustomizeSubTabsRow(
-    subTab: Int,
-    onSelectSubTab: (Int) -> Unit,
-) {
-    LazyRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        item {
-            FilterChip(
-                selected = subTab == 0,
-                onClick = { onSelectSubTab(0) },
-                label = { Text(stringResource(R.string.framing_tab_framing)) },
-                leadingIcon = {
-                    Icon(Icons.Default.CenterFocusStrong, contentDescription = null, modifier = Modifier.size(16.dp))
-                },
-            )
-        }
-        item {
-            FilterChip(
-                selected = subTab == 1,
-                onClick = { onSelectSubTab(1) },
-                label = { Text(stringResource(R.string.framing_tab_crop)) },
-                leadingIcon = {
-                    Icon(Icons.Default.Crop, contentDescription = null, modifier = Modifier.size(16.dp))
-                },
-            )
-        }
-        item {
-            FilterChip(
-                selected = subTab == 2,
-                onClick = { onSelectSubTab(2) },
-                label = { Text(stringResource(R.string.framing_tab_backdrop)) },
-                leadingIcon = {
-                    Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
-                },
-            )
-        }
-        item {
-            FilterChip(
-                selected = subTab == 3,
-                onClick = { onSelectSubTab(3) },
-                label = { Text(stringResource(R.string.framing_tab_filters)) },
-                leadingIcon = {
-                    Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-                },
-            )
-        }
-        item {
-            FilterChip(
-                selected = subTab == 4,
-                onClick = { onSelectSubTab(4) },
-                label = { Text(stringResource(R.string.framing_tab_transitions)) },
-                leadingIcon = {
-                    Icon(Icons.Default.AutoAwesomeMotion, contentDescription = null, modifier = Modifier.size(16.dp))
-                },
-            )
-        }
-    }
-}
-
-@Composable
 private fun InteractiveCropOverlay(
     framing: FramingConfig,
     mediaLogicalW: Int,
     mediaLogicalH: Int,
-    onActiveEdgeChanged: (CropEdge) -> Unit,
     onCropChange: (FramingConfig, Boolean) -> Unit,
 ) {
     val latestFraming by rememberUpdatedState(framing)
     val latestMediaW by rememberUpdatedState(mediaLogicalW)
     val latestMediaH by rememberUpdatedState(mediaLogicalH)
-    val latestOnActiveEdgeChanged by rememberUpdatedState(onActiveEdgeChanged)
     val latestOnCropChange by rememberUpdatedState(onCropChange)
 
     var activeHandle by remember { mutableStateOf<CropHandle?>(null) }
@@ -2871,13 +2467,6 @@ private fun InteractiveCropOverlay(
 
                     down.consume()
                     activeHandle = grabbedHandle
-                    when (grabbedHandle) {
-                        CropHandle.TOP -> latestOnActiveEdgeChanged(CropEdge.TOP)
-                        CropHandle.BOTTOM -> latestOnActiveEdgeChanged(CropEdge.BOTTOM)
-                        CropHandle.LEFT -> latestOnActiveEdgeChanged(CropEdge.LEFT)
-                        CropHandle.RIGHT -> latestOnActiveEdgeChanged(CropEdge.RIGHT)
-                        else -> Unit
-                    }
 
                     val startPos = pos
                     val pointerId = down.id

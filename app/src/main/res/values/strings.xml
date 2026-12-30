@@ -18,15 +18,12 @@
     <!-- Common actions & labels -->
     <string name="action_undo">Undo</string>
     <string name="action_redo">Redo</string>
-    <string name="action_save">Save</string>
     <string name="action_apply">Apply</string>
     <string name="action_refresh">Refresh</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_delete">Delete</string>
     <string name="action_resume">Resume</string>
     <string name="action_pause">Pause</string>
-    <string name="action_customize">Customize</string>
-    <string name="action_queue">Queue</string>
     <string name="action_set_live_wallpaper">Set as live wallpaper</string>
     <string name="action_view_queue">View queue</string>
     <string name="action_grant_access">Grant access</string>
@@ -41,13 +38,11 @@
     <string name="cd_decrease">Decrease</string>
     <string name="cd_increase">Increase</string>
     <string name="album_default_label">Album</string>
-    <string name="album_default_name">My Album</string>
+    <string name="album_default_name">Album</string>
     <string name="album_new_default_name">New album</string>
     <string name="album_imported_default_name">Imported album</string>
 
     <!-- Navigation -->
-    <string name="nav_albums">Albums</string>
-    <string name="nav_customize">Customize</string>
     <string name="nav_settings">Settings</string>
 
     <!-- Feedback & errors -->
@@ -55,7 +50,8 @@
     <string name="snackbar_album_deleted">Album “%1$s” deleted</string>
     <string name="snackbar_folder_deleted">Folder “%1$s” removed</string>
     <string name="snackbar_file_deleted">File “%1$s” removed</string>
-    <string name="feedback_saved_for_media">Saved for this media</string>
+    <string name="customizations_unified_title">Customizations merged</string>
+    <string name="customizations_unified_message">%1$d media had different customizations depending on the album. The oldest one is now used everywhere.\n\nA backup of the previous state was saved to Downloads: UltimateWallpapers-avant-fusion.json</string>
     <string name="feedback_applied_now">Applied to wallpaper now</string>
     <string name="feedback_media_override_removed">Media customization removed</string>
     <string name="feedback_applied_album">Applied to entire album</string>
@@ -68,6 +64,10 @@
     <string name="sync_new_videos_many">%1$d new videos detected</string>
     <string name="sync_removed_one">%1$d removed</string>
     <string name="sync_removed_many">%1$d removed</string>
+    <plurals name="sync_sources_unavailable">
+        <item quantity="one">%1$d source unreachable, its media were kept</item>
+        <item quantity="other">%1$d sources unreachable, their media were kept</item>
+    </plurals>
     <string name="sync_summary_with_total">%1$s (total: %2$d)</string>
     <string name="sync_up_to_date">Synced · no changes (%1$d media)</string>
     <string name="error_save_picker_unavailable">System save picker unavailable.</string>
@@ -87,7 +87,7 @@
     <string name="dialog_delete_album_message">The album will be removed from the app (undo available for 5 s). Photos and videos on the device will never be deleted.</string>
 
     <!-- Albums tab -->
-    <string name="albums_section_title">My albums</string>
+    <string name="albums_section_title">Albums</string>
     <string name="albums_new_button">New album</string>
     <string name="albums_chip_label">%1$s (%2$d)</string>
     <string name="cd_active_album">Active album</string>
@@ -96,9 +96,16 @@
     <string name="cd_export_album">Export this album</string>
     <string name="cd_rename_album">Rename album</string>
     <string name="cd_delete_album">Delete album</string>
-    <string name="albums_activate_button">Set as active wallpaper album</string>
-    <string name="albums_active_badge">Active wallpaper album</string>
-    <string name="albums_lockscreen_badge">Lock screen</string>
+    <string name="album_use_on_title">Use this album on</string>
+    <string name="album_use_on_home">Home screen</string>
+    <string name="album_use_on_lock">Lock screen</string>
+    <string name="album_use_on_this_album">This album is used</string>
+    <string name="album_use_on_currently">Currently: %1$s</string>
+    <string name="album_use_on_same_as_home">Same as home screen</string>
+    <string name="album_use_on_apply">Apply</string>
+    <string name="album_use_on_follow_home">Same as home</string>
+    <string name="wallpaper_partly_applied">Android only uses this app on one of the two screens. Open the picker and choose “Home and lock screens”: once is enough.</string>
+    <string name="wallpaper_picker_hint">If Android asks, choose “Home and lock screens”. Do it once: albums are then chosen in the app.</string>
     <string name="albums_add_folder">Folder</string>
     <string name="albums_add_files">Files</string>
     <string name="albums_refresh_button">Refresh folders now</string>
@@ -106,14 +113,6 @@
     <string name="albums_sources_header">Linked folders and files (%1$d)</string>
     <string name="albums_sources_hint">Tap a folder to browse its media · Press and hold a file to preview</string>
     <string name="albums_sources_empty">No sources added yet. Add one or more folders (or individual files) using the Android file picker.</string>
-
-    <!-- Wallpaper status card -->
-    <string name="status_not_applied">Live wallpaper not set</string>
-    <string name="status_paused">Live wallpaper paused</string>
-    <string name="status_active_2x">Live wallpaper active (×2)</string>
-    <string name="status_active">Live wallpaper active</string>
-    <string name="status_cycle_progress">%1$d/%2$d</string>
-    <string name="status_media_type_prefix">%1$s ·</string>
 
     <!-- Source item card -->
     <string name="source_access_required">Folder access required</string>
@@ -147,16 +146,9 @@
     <string name="settings_long_video_cut">When the timer ends: switch immediately</string>
     <string name="settings_lockscreen_video_title">Video on lock screen</string>
     <string name="settings_lockscreen_video_desc">Keep playing while the lock screen is on (timer remains paused)</string>
-    <string name="settings_lockscreen_album_title">Lock screen album</string>
-    <string name="settings_lockscreen_album_desc">Use a separate album on the lock screen. An album with a single item stays fixed without automatic system zoom.</string>
-    <string name="settings_lockscreen_album_same_as_home">Same as home</string>
-    <string name="settings_lockscreen_album_empty_hint">This album has no media yet. The home wallpaper stays visible until media are added.</string>
-    <string name="settings_lockscreen_rotation_title">Lock screen change</string>
     <string name="settings_lockscreen_rotation_on_lock">On each lock</string>
-    <string name="settings_lockscreen_rotation_follow_timer">Follow timer</string>
-    <string name="settings_lockscreen_rotation_fixed">Fixed (manual)</string>
-    <string name="settings_reshuffle_on_restart_title">Shuffle queue on service restart</string>
-    <string name="settings_reshuffle_on_restart_desc">Reshuffles upcoming wallpapers after a reboot or service restart without interrupting the current one.</string>
+    <string name="settings_reshuffle_on_restart_title">Shuffle queue on startup</string>
+    <string name="settings_reshuffle_on_restart_desc">Reshuffles upcoming wallpapers each time the app opens and after a phone restart. When off, the order stays put and new media slip into the queue.</string>
     <string name="settings_favorite_frequency_title">Favorite frequency</string>
     <string name="settings_favorite_frequency_desc">Favorites can appear multiple times per cycle without ever appearing back-to-back.</string>
     <string name="settings_favorite_weight_chip">×%1$d</string>
@@ -181,18 +173,13 @@
     <string name="settings_about_footer" formatted="false">GNU GPLv3 · 100% offline · No network permission · Selected folders only</string>
 
     <!-- Rotation timer -->
-    <string name="timer_title">Rotation timer</string>
-    <string name="timer_saved_cd">Saved</string>
-    <string name="timer_desc">Runs while the screen is unlocked (including inside apps, without changing system colors). Fully paused when the screen is off or locked.</string>
-    <string name="timer_unit_seconds">Seconds</string>
-    <string name="timer_unit_minutes">Minutes</string>
-    <string name="timer_unit_hours">Hours</string>
+    <string name="timer_desc">Counts only while the phone is unlocked. The change waits for the return to the home screen.</string>
+    <string name="timer_unit_seconds">sec</string>
+    <string name="timer_unit_minutes">min</string>
+    <string name="timer_unit_hours">h</string>
     <string name="timer_unit_seconds_short">%1$d s</string>
     <string name="timer_unit_minutes_short">%1$d min</string>
     <string name="timer_unit_hours_short">%1$d h</string>
-    <string name="timer_duration_min_sec">%1$d min %2$d s</string>
-    <string name="timer_duration_hour_min">%1$d h %2$d min</string>
-    <string name="timer_duration_hour_min_sec">%1$d h %2$d min %3$d s</string>
     <string name="timer_battery_warning">Very frequent changes may increase battery usage.</string>
 
     <!-- Queue bottom sheet -->
@@ -250,48 +237,23 @@
     <string name="backup_import_line_empty">No items selected for import.</string>
 
     <!-- Customize tab / framing editor -->
-    <string name="framing_no_media_selected">No media selected</string>
     <string name="framing_no_media_short">No media</string>
-    <string name="framing_origin_custom">Custom</string>
-    <string name="framing_origin_album">Album “%1$s”</string>
-    <string name="framing_origin_global">Global</string>
-    <string name="framing_media_meta">%1$s · %2$s</string>
-    <string name="framing_action_choose">Choose</string>
     <string name="framing_preview_size_s">S</string>
     <string name="framing_preview_size_m">M</string>
     <string name="framing_preview_size_l">L</string>
-    <string name="framing_action_floating">Floating</string>
-    <string name="cd_framing_floating_preview">Switch to floating preview</string>
     <string name="cd_framing_expand_fullscreen">Expand preview to fullscreen</string>
-    <string name="framing_floating_preview_active">Floating preview active</string>
-    <string name="framing_action_pin">Pin</string>
     <string name="framing_parallax_page_start">P1</string>
     <string name="framing_parallax_page_end">P3</string>
-    <string name="framing_action_current_wallpaper">Current wallpaper</string>
-    <string name="framing_action_reset_framing">Reset framing</string>
-    <string name="framing_action_reset_short">Reset</string>
     <string name="framing_action_collapse">Collapse</string>
 
     <string name="framing_tab_framing">Framing</string>
-    <string name="framing_tab_crop">Crop</string>
-    <string name="framing_tab_backdrop">Backdrop</string>
-    <string name="framing_tab_filters">Filters</string>
     <string name="framing_tab_transitions">Transitions</string>
 
-    <string name="crop_action_reset">Reset crop</string>
-    <string name="crop_preview_with_effects">Preview with effects</string>
     <string name="crop_edge_top">Top</string>
     <string name="crop_edge_bottom">Bottom</string>
     <string name="crop_edge_left">Left</string>
     <string name="crop_edge_right">Right</string>
-    <string name="crop_edge_value">%1$s · %2$d%%</string>
-    <string name="cd_crop_decrease">Decrease %1$s crop by 1%%</string>
-    <string name="cd_crop_increase">Increase %1$s crop by 1%%</string>
-    <string name="crop_drag_hint">Drag the corners or edges to crop</string>
 
-    <string name="framing_save_confirmed">Saved!</string>
-    <string name="framing_save_changes">Save changes</string>
-    <string name="framing_save_for_media">Save for this media</string>
     <string name="framing_start_from_wallpaper">Start from this wallpaper</string>
     <string name="framing_apply_to_album">Apply to entire “%1$s” album</string>
     <string name="framing_set_global_default">Set as global default</string>
@@ -316,33 +278,23 @@
     <string name="transitions_duration_value">%1$d ms</string>
     <string name="transitions_battery_note">May use slightly more battery during transitions.</string>
 
-    <string name="framing_fit_mode_label">Fit mode</string>
     <string name="framing_fit_crop">Fill</string>
     <string name="framing_fit_fit">Fit</string>
     <string name="framing_fit_stretch">Stretch</string>
-    <string name="framing_bounds_label">Movement limits (snap enabled)</string>
+    <string name="framing_bounds_label">Limits</string>
     <string name="framing_bounds_free">Free</string>
-    <string name="framing_bounds_free_default">Free (default)</string>
+    <string name="framing_backdrop_label">Backdrop</string>
+    <string name="cd_backdrop_open">Open the backdrop settings</string>
+    <string name="cd_backdrop_close">Close the backdrop settings</string>
     <string name="framing_bounds_constrained">Constrained</string>
-    <string name="framing_bounds_constrained_desc">Stays inside the image and screen edges · snaps gently to center and right angles.</string>
-    <string name="framing_bounds_free_desc">Moves freely past the edges · snaps gently to center, 1× zoom, and 0°/90° angles.</string>
 
     <string name="framing_zoom_label">Zoom</string>
     <string name="framing_zoom_value">%1$s×</string>
-    <string name="framing_zoom_step">0.01×</string>
-    <string name="cd_framing_zoom_decrease">Zoom −0.01×</string>
-    <string name="cd_framing_zoom_increase">Zoom +0.01×</string>
     <string name="cd_framing_reset_param">Reset %1$s</string>
-    <string name="framing_offset_x_label">Horizontal offset</string>
-    <string name="framing_offset_y_label">Vertical offset</string>
-    <string name="framing_offset_step">1%</string>
-    <string name="cd_framing_offset_decrease">Decrease %1$s by 1%%</string>
-    <string name="cd_framing_offset_increase">Increase %1$s by 1%%</string>
-    <string name="framing_rotation_label">Rotation</string>
+    <string name="framing_offset_x_label">Horizontal</string>
+    <string name="framing_offset_y_label">Vertical</string>
     <string name="framing_degrees_value">%1$d°</string>
-    <string name="framing_degrees_positive_value">+%1$d°</string>
     <string name="framing_fit_after_rotation">Fit to height after rotation</string>
-    <string name="framing_fine_angle_label">Fine angle</string>
     <string name="framing_parallax_title">3-page parallax</string>
     <string name="framing_parallax_desc">Off by default (still image). Turn on to scroll across a panorama.</string>
 
@@ -350,7 +302,6 @@
     <string name="backdrop_mode_solid">Solid color</string>
     <string name="backdrop_mode_ambient_blur">Ambient blur</string>
     <string name="backdrop_ambient_blur_strength">Ambient blur strength</string>
-    <string name="backdrop_quick_palette">Quick palette</string>
     <string name="backdrop_color_oled_black">OLED black</string>
     <string name="backdrop_color_charcoal">Charcoal</string>
     <string name="backdrop_color_gray">Gray</string>
@@ -373,9 +324,8 @@
     <string name="filter_brightness_label">Brightness</string>
     <string name="filter_contrast_label">Contrast</string>
     <string name="filter_saturation_label">Saturation</string>
-    <string name="filter_blur_label">Image blur</string>
+    <string name="filter_blur_label">Blur</string>
     <string name="filter_vignette_label">Vignette</string>
-    <string name="filter_reset_all">Reset all filters</string>
     <string name="format_percent">%1$d%%</string>
 
     <string name="video_trim_title">Video trim (live preview)</string>
@@ -409,4 +359,101 @@
     <string name="media_badge_custom">Custom</string>
     <string name="cd_add_favorite">Add to favorites</string>
     <string name="cd_remove_favorite">Remove from favorites</string>
+
+    <!-- Home, choice of the wallpaper, editor & settings (simplified interface) -->
+    <string name="cd_back">Back</string>
+    <string name="home_title">Wallpapers</string>
+    <string name="home_phone_home">Home</string>
+    <string name="home_phone_lock">Lock</string>
+    <string name="home_change">Change wallpaper</string>
+    <string name="home_not_applied">The app is not set as the wallpaper yet. When Android asks where to use it, choose “Home and lock screens”.</string>
+    <string name="home_next_photo">Next photo</string>
+    <string name="home_next_in">Next photo in %1$s</string>
+    <string name="home_next_on_return">Next photo on return to the home screen</string>
+    <string name="home_rotation_paused">Changes paused</string>
+    <string name="home_rotation_summary">Home · %1$s</string>
+    <string name="rotation_never_summary">keeps the same photo</string>
+    <string name="rotation_every_minute">changes every minute</string>
+    <string name="rotation_every_hour">changes every hour of use</string>
+    <string name="rotation_every_day">changes every 24 h of use</string>
+    <string name="rotation_every_duration">changes every %1$s</string>
+    <string name="rotation_never">Never</string>
+    <string name="rotation_hourly">Every hour</string>
+    <string name="rotation_daily">Every 24 h</string>
+    <string name="rotation_other">Other…</string>
+    <string name="rotation_other_value">Other: %1$s</string>
+    <string name="rotation_with_home">Together with home</string>
+    <string name="choice_shown_now">Shown now</string>
+    <string name="choice_frame">Customize</string>
+    <string name="choice_same_as_home">Same wallpaper as home</string>
+    <string name="choice_pick_photos">Choose photos</string>
+    <string name="choice_or_album">Or an existing album</string>
+    <string name="choice_new_album">New</string>
+    <string name="choice_rotation_title">Change photo</string>
+    <string name="choice_source_folder">A folder</string>
+    <string name="choice_source_folder_desc">All its photos, including those added later</string>
+    <string name="choice_source_files">Photos one by one</string>
+    <string name="choice_source_files_desc">Only the selected photos</string>
+    <string name="album_name_from_photos">Photos of %1$s</string>
+    <string name="feedback_no_photos_found">No photo found, the wallpaper stays the same</string>
+    <string name="editor_tab_effects">Effects</string>
+    <string name="editor_tab_crop">Crop</string>
+    <string name="editor_tab_more">More</string>
+    <string name="editor_copy">Copy</string>
+    <string name="editor_position">%1$s of %2$s</string>
+    <string name="editor_only_unframed">Not set yet</string>
+    <string name="editor_state_unframed">Not set yet</string>
+    <string name="editor_state_framed">Already set</string>
+    <string name="editor_state_saving">Saving…</string>
+    <string name="editor_state_saved">Saved automatically</string>
+    <string name="cd_editor_next_photo">Next photo</string>
+    <string name="cd_editor_previous_photo">Previous photo</string>
+    <string name="cd_editor_decrease">Decrease %1$s</string>
+    <string name="cd_editor_increase">Increase %1$s</string>
+    <string name="framing_angle_label">Angle</string>
+    <string name="editor_rotate_90">90°</string>
+    <string name="cd_editor_rotate">Rotate by a quarter turn</string>
+    <string name="editor_mirror">Mirror</string>
+    <string name="cd_editor_mirror_horizontal">Mirror left and right</string>
+    <string name="cd_editor_mirror_vertical">Mirror top and bottom</string>
+    <string name="crop_show_result">Show the result</string>
+    <string name="cd_expand">Expand</string>
+    <string name="cd_collapse">Collapse</string>
+    <string name="more_this_photo">This photo</string>
+    <string name="more_whole_album">Whole album and default</string>
+    <string name="more_edit_current_wallpaper">Edit the wallpaper shown now</string>
+    <string name="more_floating_preview">Floating preview</string>
+    <string name="more_reset_all">Reset everything to zero</string>
+    <string name="copy_effects_title">Copy effects</string>
+    <string name="copy_effects_from">From another</string>
+    <string name="copy_effects_to">To others</string>
+    <string name="copy_effects_from_hint">Choose the photo to take the effects from. The framing does not change.</string>
+    <string name="copy_effects_to_hint">Choose the photos that will get the effects of this one. Their framing does not change.</string>
+    <string name="copy_effects_this_one">This one</string>
+    <string name="copy_effects_previous">Previous</string>
+    <string name="copy_effects_take">Use its effects</string>
+    <string name="settings_row_albums_desc">Folders, files, rename, delete</string>
+    <string name="settings_row_video">Videos</string>
+    <string name="settings_row_video_desc">Playback on the lock screen, end of video</string>
+    <string name="settings_row_gestures_desc">Taps, widgets and shortcuts</string>
+    <string name="settings_row_appearance_desc">Theme and colors of the app</string>
+    <string name="settings_row_backup_desc">Export or restore the settings</string>
+    <string name="settings_row_advanced">Advanced</string>
+    <string name="settings_row_advanced_desc">Queue, favorites, shuffle, transitions</string>
+    <plurals name="photo_count">
+        <item quantity="one">%1$d photo</item>
+        <item quantity="other">%1$d photos</item>
+    </plurals>
+    <plurals name="video_count">
+        <item quantity="one">%1$d video</item>
+        <item quantity="other">%1$d videos</item>
+    </plurals>
+    <plurals name="copy_effects_apply_to">
+        <item quantity="one">Apply to %1$d photo</item>
+        <item quantity="other">Apply to %1$d photos</item>
+    </plurals>
+    <plurals name="feedback_effects_copied">
+        <item quantity="one">Effects copied to %1$d photo</item>
+        <item quantity="other">Effects copied to %1$d photos</item>
+    </plurals>
 </resources>

@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.net.Uri
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
 import android.util.Log
 import android.view.MotionEvent
@@ -34,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
@@ -72,6 +74,13 @@ class UltimateWallpaperService : WallpaperService() {
         private var savedHomeMediaId: Long? = null
         private var savedHomeVideoPosMs = 0L
         private var screenTransitionSeq = 0L
+        private var lockTransitionJob: Job? = null
+        private var isLockShowPending = false
+        private var unlockWatchJob: Job? = null
+        private var publishStatusJob: Job? = null
+
+        /** Set by USER_PRESENT until the next SCREEN_OFF: isKeyguardLocked can lag behind the actual unlock. */
+        private var userPresentSinceScreenOff = false
 
         private val tapDetector by lazy {
             HomeTapDetector(
@@ -184,49 +193,19 @@ class UltimateWallpaperService : WallpaperService() {
                             videoPlayer.setPlaybackSpeed(1.0f)
                             videoPlayer.setPlaying(false)
                         }
-                        if (effectiveLockAlbumId() != null) {
-                            val seq = ++screenTransitionSeq
-                            engineScope.launch {
-                                showLockScreenMedia(advanceIfOnLock = true, expectedSeq = seq)
-                            }
-                        }
+                        userPresentSinceScreenOff = false
+                        syncWallpaperToLockState(advanceIfOnLock = true)
                         publishRuntimeStatus()
                     }
 
                     Intent.ACTION_SCREEN_ON -> {
-                        val locked = keyguardManager.isKeyguardLocked
-                        timerController.onScreenOn(isKeyguardLocked = locked)
-                        if (!locked && isShowingLockScreenMedia) {
-                            val seq = ++screenTransitionSeq
-                            engineScope.launch {
-                                restoreHomeMediaAfterUnlock(expectedSeq = seq)
-                            }
-                        } else if (locked && effectiveLockAlbumId() != null && !isShowingLockScreenMedia) {
-                            val seq = ++screenTransitionSeq
-                            engineScope.launch {
-                                showLockScreenMedia(advanceIfOnLock = false, expectedSeq = seq)
-                            }
-                        } else {
-                            updateVideoPlaybackForCurrentState()
-                        }
+                        timerController.onScreenOn(isKeyguardLocked = isKeyguardLockedNow())
+                        syncWallpaperToLockState()
                         publishRuntimeStatus()
                     }
 
                     Intent.ACTION_USER_PRESENT -> {
-                        timerController.onUserUnlocked()
-                        if (isShowingLockScreenMedia || effectiveLockAlbumId() != null) {
-                            val seq = ++screenTransitionSeq
-                            if (isShowingLockScreenMedia) {
-                                engineScope.launch {
-                                    restoreHomeMediaAfterUnlock(expectedSeq = seq)
-                                }
-                            } else {
-                                updateVideoPlaybackForCurrentState()
-                            }
-                        } else {
-                            updateVideoPlaybackForCurrentState()
-                        }
-                        publishRuntimeStatus()
+                        onDeviceUnlocked()
                     }
                 }
             }
@@ -261,7 +240,8 @@ class UltimateWallpaperService : WallpaperService() {
             surfaceReady = true
             renderer.onSurfaceCreated(holder)
             engineScope.launch {
-                restoreOrLoadInitialMedia()
+                // A new surface starts with empty GL textures: always redraw, even if the media is unchanged
+                restoreOrLoadInitialMedia(forceReload = true)
             }
         }
 
@@ -290,7 +270,7 @@ class UltimateWallpaperService : WallpaperService() {
         override fun onVisibilityChanged(visible: Boolean) {
             super.onVisibilityChanged(visible)
             val screenOn = powerManager.isInteractive
-            val locked = keyguardManager.isKeyguardLocked
+            val locked = isKeyguardLockedNow()
 
             if (!visible) {
                 tapDetector.reset()
@@ -306,20 +286,11 @@ class UltimateWallpaperService : WallpaperService() {
                 )
 
                 if (visible) {
-                    if (locked && effectiveLockAlbumId() != null && !isShowingLockScreenMedia) {
-                        val seq = ++screenTransitionSeq
-                        engineScope.launch {
-                            showLockScreenMedia(advanceIfOnLock = false, expectedSeq = seq)
-                        }
-                    } else if (!locked && isShowingLockScreenMedia) {
-                        val seq = ++screenTransitionSeq
-                        engineScope.launch {
-                            restoreHomeMediaAfterUnlock(expectedSeq = seq)
-                        }
-                    } else if (expiredWhileHidden) {
-                        handleTimerSlotExpired()
+                    if (shouldShowLockScreenMedia() || isShowingLockScreenMedia || !expiredWhileHidden) {
+                        syncWallpaperToLockState()
                     } else {
-                        updateVideoPlaybackForCurrentState()
+                        cancelPendingLockTransition()
+                        handleTimerSlotExpired()
                     }
                 } else {
                     pauseVideoAndPersistProgress()
@@ -349,7 +320,14 @@ class UltimateWallpaperService : WallpaperService() {
             extras: Bundle?,
             resultRequested: Boolean,
         ): Bundle? {
+            if (!isPreview && action == COMMAND_KEYGUARD_GOING_AWAY) {
+                onDeviceUnlocked()
+            }
             if (!isPreview && action == WallpaperManager.COMMAND_TAP) {
+                // Safety net: a tap on the home screen proves the lock screen media should be gone
+                if (isShowingLockScreenMedia && !shouldShowLockScreenMedia()) {
+                    syncWallpaperToLockState()
+                }
                 val isVideo = currentMedia?.mediaType == MediaType.VIDEO
                 tapDetector.onWallpaperTapCommand(
                     x = x.toFloat(),
@@ -410,7 +388,9 @@ class UltimateWallpaperService : WallpaperService() {
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_USER_PRESENT)
             }
-            registerReceiver(screenStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            // Must be EXPORTED: USER_PRESENT is sent by SystemUI, not by the system server, so Android silently
+            // drops it for non-exported receivers. Safe: all three are protected broadcasts apps cannot send.
+            registerReceiver(screenStateReceiver, filter, Context.RECEIVER_EXPORTED)
             receiverRegistered = true
         }
 
@@ -419,6 +399,64 @@ class UltimateWallpaperService : WallpaperService() {
             val homeId = currentHomeAlbumId
             if (homeId != null && lockId == homeId) return null
             return lockId
+        }
+
+        private fun isKeyguardLockedNow(): Boolean =
+            !userPresentSinceScreenOff && keyguardManager.isKeyguardLocked
+
+        private fun shouldShowLockScreenMedia(): Boolean =
+            effectiveLockAlbumId() != null && (!powerManager.isInteractive || isKeyguardLockedNow())
+
+        private fun onDeviceUnlocked() {
+            timerController.onUserUnlocked()
+            userPresentSinceScreenOff = true
+            syncWallpaperToLockState()
+            publishRuntimeStatus()
+        }
+
+        /**
+         * Fallback for devices that deliver no unlock signal: the wallpaper stays visible from the lock screen
+         * to the home screen, so nothing else may tell us. Only runs while the lit lock screen is displayed.
+         */
+        private fun watchForUnlock() {
+            if (unlockWatchJob?.isActive == true) return
+            unlockWatchJob = engineScope.launch {
+                while (isVisible && powerManager.isInteractive && shouldShowLockScreenMedia()) {
+                    delay(UNLOCK_POLL_INTERVAL_MS)
+                }
+                if (isShowingLockScreenMedia && !shouldShowLockScreenMedia()) onDeviceUnlocked()
+            }
+        }
+
+        private fun cancelPendingLockTransition() {
+            lockTransitionJob?.cancel()
+            isLockShowPending = false
+        }
+
+        /**
+         * Single entry point for lock/unlock events. Always derives the wanted media from the current device
+         * state and cancels the opposite transition, so a slow lock screen load can never land on the home screen.
+         */
+        private fun syncWallpaperToLockState(advanceIfOnLock: Boolean = false) {
+            if (shouldShowLockScreenMedia()) {
+                watchForUnlock()
+                val alreadyPending = isLockShowPending && lockTransitionJob?.isActive == true
+                if (!advanceIfOnLock && alreadyPending) return
+                cancelPendingLockTransition()
+                if (advanceIfOnLock || !isShowingLockScreenMedia) {
+                    isLockShowPending = true
+                    lockTransitionJob = engineScope.launch { showLockScreenMedia(advanceIfOnLock) }
+                } else {
+                    updateVideoPlaybackForCurrentState()
+                }
+            } else {
+                cancelPendingLockTransition()
+                if (isShowingLockScreenMedia) {
+                    lockTransitionJob = engineScope.launch { restoreHomeMediaAfterUnlock() }
+                } else {
+                    updateVideoPlaybackForCurrentState()
+                }
+            }
         }
 
         private fun observeActiveAlbum() {
@@ -438,8 +476,7 @@ class UltimateWallpaperService : WallpaperService() {
                         initialSettingsDeferred.complete(Unit)
                     }
                     if (!isPreview && isShowingLockScreenMedia && effectiveLockAlbumId() == null) {
-                        val seq = ++screenTransitionSeq
-                        restoreHomeMediaAfterUnlock(expectedSeq = seq)
+                        restoreHomeMediaAfterUnlock()
                         return@collectLatest
                     }
                     if (newSettings.isTimerPaused) {
@@ -562,12 +599,13 @@ class UltimateWallpaperService : WallpaperService() {
             if (seq != screenTransitionSeq || !surfaceReady) return
             currentHomeAlbumId = media?.albumId ?: repository.getActiveAlbumId()
 
-            if (!isPreview && keyguardManager.isKeyguardLocked) {
+            if (!isPreview && shouldShowLockScreenMedia()) {
                 val lockAlbumId = effectiveLockAlbumId()
                 if (lockAlbumId != null) {
                     val lockMedia = repository.getCurrentLockScreenMedia(lockAlbumId)
                     if (seq != screenTransitionSeq || !surfaceReady) return
-                    if (lockMedia != null) {
+                    // The device may have been unlocked while loading
+                    if (lockMedia != null && shouldShowLockScreenMedia()) {
                         val restoredElapsed = if (media != null && state.currentMediaId == media.id) {
                             state.accumulatedUnlockedMs
                         } else {
@@ -634,10 +672,7 @@ class UltimateWallpaperService : WallpaperService() {
             publishRuntimeStatus()
         }
 
-        private suspend fun showLockScreenMedia(
-            advanceIfOnLock: Boolean,
-            expectedSeq: Long = screenTransitionSeq,
-        ) {
+        private suspend fun showLockScreenMedia(advanceIfOnLock: Boolean) {
             if (isPreview || !surfaceReady) return
             val lockAlbumId = effectiveLockAlbumId() ?: return
             val lockMedia = if (advanceIfOnLock && settings.lockScreenRotationMode == LockScreenRotationMode.ON_LOCK) {
@@ -645,7 +680,8 @@ class UltimateWallpaperService : WallpaperService() {
             } else {
                 repository.getCurrentLockScreenMedia(lockAlbumId)
             }
-            if (expectedSeq != screenTransitionSeq || !surfaceReady) return
+            isLockShowPending = false
+            if (!surfaceReady || !shouldShowLockScreenMedia()) return
             if (lockMedia == null) return
 
             val alreadyShowingSame = isShowingLockScreenMedia && currentMedia?.id == lockMedia.id
@@ -654,17 +690,20 @@ class UltimateWallpaperService : WallpaperService() {
                 updateVideoPlaybackForCurrentState()
                 return
             }
+            ++screenTransitionSeq // supersedes any home media load still in progress
             currentMedia = lockMedia
             consecutiveLoadErrors = 0
             displayMedia(lockMedia, startVideoPositionMs = 0L, allowCrossfade = false)
             publishRuntimeStatus()
         }
 
-        private suspend fun restoreHomeMediaAfterUnlock(expectedSeq: Long = screenTransitionSeq) {
+        /** @param evenIfLocked used when no lock screen media is playable, so home media is the fallback. */
+        private suspend fun restoreHomeMediaAfterUnlock(evenIfLocked: Boolean = false) {
             if (isPreview || !surfaceReady) return
             val state = repository.getPlaybackState()
             val homeMedia = repository.getCurrentOrStartActiveMedia()
-            if (expectedSeq != screenTransitionSeq || !surfaceReady) return
+            if (!surfaceReady || (!evenIfLocked && shouldShowLockScreenMedia())) return
+            ++screenTransitionSeq
             currentHomeAlbumId = homeMedia?.albumId ?: repository.getActiveAlbumId()
             isShowingLockScreenMedia = false
 
@@ -696,10 +735,20 @@ class UltimateWallpaperService : WallpaperService() {
             publishRuntimeStatus()
         }
 
-        private suspend fun switchToNextMedia(triggeredByTimer: Boolean = false) {
+        private suspend fun switchToNextMedia(
+            triggeredByTimer: Boolean = false,
+            afterFailure: Boolean = false,
+        ) {
             if (triggeredByTimer && isShowingLockScreenMedia) return
-            isShowingLockScreenMedia = false
+            // Only back-to-back failures count: unrelated errors hours apart must not blank the wallpaper
+            if (!afterFailure) consecutiveLoadErrors = 0
             val next = repository.advanceNext()
+            if (triggeredByTimer && isShowingLockScreenMedia) {
+                // Locked while advancing: the new home media is saved and will be shown on unlock
+                timerController.resetSlot(0L, hasActiveMedia = next != null)
+                return
+            }
+            isShowingLockScreenMedia = false
             if (next == null) {
                 currentMedia = null
                 isVideoManuallyPaused = false
@@ -861,6 +910,7 @@ class UltimateWallpaperService : WallpaperService() {
         }
 
         private suspend fun handleMediaFailure() {
+            if (isPreview) return // the picker preview must never advance the real queue
             consecutiveLoadErrors++
             if (consecutiveLoadErrors <= MAX_CONSECUTIVE_ERRORS) {
                 if (isShowingLockScreenMedia) {
@@ -874,10 +924,10 @@ class UltimateWallpaperService : WallpaperService() {
                         currentMedia = nextLock
                         displayMedia(nextLock, startVideoPositionMs = 0L, allowCrossfade = false)
                     } else {
-                        restoreHomeMediaAfterUnlock()
+                        restoreHomeMediaAfterUnlock(evenIfLocked = true)
                     }
                 } else {
-                    switchToNextMedia()
+                    switchToNextMedia(afterFailure = true)
                 }
             } else {
                 videoPlayer.stopAndClear()
@@ -893,8 +943,7 @@ class UltimateWallpaperService : WallpaperService() {
             if (isPreview) return true
             if (settings.isTimerPaused || isVideoManuallyPaused) return false
             if (!powerManager.isInteractive) return false
-            val locked = keyguardManager.isKeyguardLocked
-            return !locked || settings.playVideoOnLockScreen
+            return !isKeyguardLockedNow() || settings.playVideoOnLockScreen
         }
 
         private fun updateVideoPlaybackForCurrentState() {
@@ -917,16 +966,18 @@ class UltimateWallpaperService : WallpaperService() {
                     savedHomeVideoPosMs = posMs.coerceAtLeast(0L)
                     engineScope.launch {
                         repository.savePlaybackProgress(
+                            mediaId = mediaSnapshot.id,
                             videoPositionMs = posMs,
                             accumulatedUnlockedMs = elapsed,
                         )
                     }
                 }
-            } else {
-                savedHomeMediaId = mediaSnapshot?.id
+            } else if (mediaSnapshot != null) {
+                savedHomeMediaId = mediaSnapshot.id
                 savedHomeVideoPosMs = 0L
                 engineScope.launch {
                     repository.savePlaybackProgress(
+                        mediaId = mediaSnapshot.id,
                         videoPositionMs = 0L,
                         accumulatedUnlockedMs = elapsed,
                     )
@@ -937,7 +988,24 @@ class UltimateWallpaperService : WallpaperService() {
         private fun publishRuntimeStatus() {
             if (isPreview) return
             val media = currentMedia
-            engineScope.launch {
+            val showingLockMedia = isShowingLockScreenMedia
+            // Drop older, slower publications so they cannot overwrite a newer status
+            publishStatusJob?.cancel()
+            publishStatusJob = engineScope.launch {
+                if (showingLockMedia) {
+                    // The app must keep seeing the HOME media: publishing the lock screen one made the editor
+                    // select it, and "start from this wallpaper" then activated the lock screen album at home.
+                    commandBus.updateStatus {
+                        it.copy(
+                            isServiceRunning = true,
+                            isVisible = isVisible,
+                            isDeviceUnlocked = timerController.isDeviceUnlocked,
+                            isTimerPaused = settings.isTimerPaused,
+                            isVideoPaused = isVideoManuallyPaused,
+                        )
+                    }
+                    return@launch
+                }
                 val (played, total) = if (media != null) {
                     repository.getCycleProgress(media.albumId)
                 } else {
@@ -958,6 +1026,7 @@ class UltimateWallpaperService : WallpaperService() {
                         cycleTotalCount = total,
                         elapsedInSlotMs = timerController.currentElapsedMs(),
                         slotDurationMs = settings.timerIntervalSeconds * 1000L,
+                        elapsedReadAtMs = SystemClock.elapsedRealtime(),
                     )
                 }
             }
@@ -967,5 +1036,9 @@ class UltimateWallpaperService : WallpaperService() {
     companion object {
         private const val TAG = "UltimateWallpaperSvc"
         private const val MAX_CONSECUTIVE_ERRORS = 5
+        private const val UNLOCK_POLL_INTERVAL_MS = 300L
+
+        /** Hidden WallpaperManager constant, sent as soon as the lock screen starts to disappear. */
+        private const val COMMAND_KEYGUARD_GOING_AWAY = "android.wallpaper.keyguardgoingaway"
     }
 }

@@ -5,6 +5,7 @@ import io.github.ultimatewallpapers.data.model.FitMode
 import io.github.ultimatewallpapers.data.model.FramingConfig
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 data class OffsetBounds(
@@ -57,6 +58,36 @@ object FramingBoundsMath {
     private const val SNAP_ZOOM_THRESHOLD = 0.03f
     private const val SNAP_ROTATION_THRESHOLD = 4.0f
     private val CARDINAL_ANGLES = floatArrayOf(-180f, -90f, 0f, 90f, 180f)
+
+    /** At a quarter turn, the photo's own width lies along the screen's height. */
+    private fun isQuarterTurned(framing: FramingConfig): Boolean =
+        (framing.rotationDegrees / 90f).roundToInt() % 2 != 0
+
+    /** Whether the photo appears mirrored along the given screen direction. */
+    fun isMirroredOnScreen(framing: FramingConfig, horizontal: Boolean): Boolean =
+        if (horizontal != isQuarterTurned(framing)) framing.flipHorizontal else framing.flipVertical
+
+    /** Mirrors the photo left/right or top/bottom as seen on screen, whatever its rotation. */
+    fun toggleMirrorOnScreen(framing: FramingConfig, horizontal: Boolean): FramingConfig =
+        if (horizontal != isQuarterTurned(framing)) {
+            framing.copy(flipHorizontal = !framing.flipHorizontal)
+        } else {
+            framing.copy(flipVertical = !framing.flipVertical)
+        }
+
+    /** Turns the photo a quarter clockwise, refitting it to the screen as soon as it leaves 0°. */
+    fun rotateQuarterTurn(framing: FramingConfig): FramingConfig {
+        val turned = framing.rotationDegrees + 90f
+        val normalized = if (turned > 180f) turned - 360f else turned
+        return framing.copy(
+            rotationDegrees = normalized,
+            fitAfterRotation = when {
+                abs(normalized) < 0.01f -> false
+                abs(framing.rotationDegrees) < 0.01f -> true
+                else -> framing.fitAfterRotation
+            },
+        )
+    }
 
     fun sanitizeCrop(framing: FramingConfig): SanitizedCrop {
         val cL = framing.cropLeft.coerceIn(0f, MAX_CROP_MARGIN)

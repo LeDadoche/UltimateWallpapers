@@ -110,6 +110,8 @@ fun LiveGlPreviewSurface(
     }
 
     var surfaceReady by remember { mutableStateOf(false) }
+    // Media whose own settings the renderer may use: until its picture is ready, the previous one stays untouched
+    var loadedMediaId by remember { mutableStateOf<Long?>(null) }
     var textureViewRef by remember { mutableStateOf<TextureView?>(null) }
     var boxWidthPx by remember { mutableIntStateOf(1) }
     var boxHeightPx by remember { mutableIntStateOf(1) }
@@ -179,6 +181,7 @@ fun LiveGlPreviewSurface(
         if (media == null) {
             previewHolder.videoPlayer.stopAndClear()
             previewHolder.renderer.clearToBackdrop(visualConfig)
+            loadedMediaId = null
             return@LaunchedEffect
         }
         val uri = Uri.parse(media.documentUri)
@@ -197,11 +200,13 @@ fun LiveGlPreviewSurface(
                 } else {
                     previewHolder.renderer.clearToBackdrop(visualConfig)
                 }
+                loadedMediaId = media.id
             }
 
             MediaType.VIDEO -> {
                 // Load unclipped full video in preview so dragging Start/End scrub handles is instant with zero reload flicker
                 previewHolder.renderer.prepareForVideo(visualConfig)
+                loadedMediaId = media.id
                 previewHolder.videoPlayer.loadAndPlay(
                     uri = uri,
                     startPositionMs = visualConfig.framing.videoStartMs,
@@ -257,8 +262,8 @@ fun LiveGlPreviewSurface(
         }
     }
 
-    LaunchedEffect(visualConfig, surfaceReady) {
-        if (surfaceReady) {
+    LaunchedEffect(visualConfig, surfaceReady, loadedMediaId) {
+        if (surfaceReady && loadedMediaId == media?.id) {
             previewHolder.renderer.updateVisualConfig(visualConfig)
         }
     }

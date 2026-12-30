@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 sealed interface WallpaperCommand {
     data object Next : WallpaperCommand
@@ -34,6 +35,8 @@ data class WallpaperRuntimeStatus(
     val cycleTotalCount: Int = 0,
     val elapsedInSlotMs: Long = 0L,
     val slotDurationMs: Long = 60_000L,
+    /** Uptime clock (elapsedRealtime) at which [elapsedInSlotMs] was read. */
+    val elapsedReadAtMs: Long = 0L,
 ) {
     /** Unified pause view so UI button, Quick Settings tile, and desktop single-tap stay 100% consistent. */
     val isEffectivelyPaused: Boolean
@@ -56,6 +59,6 @@ class WallpaperCommandBus {
     }
 
     fun updateStatus(transform: (WallpaperRuntimeStatus) -> WallpaperRuntimeStatus) {
-        _status.value = transform(_status.value)
+        _status.update(transform)
     }
 }

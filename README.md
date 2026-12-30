@@ -5,7 +5,7 @@
 
 Open-source Android Live Wallpaper for dynamic photo and video albums, with per-media framing, visual effects, and zero network permissions.
 
-UltimateWallpapers (v1.3.3) targets Android 14+ (`minSdk 34`) and keeps everything local on your device. It pairs a battery-conscious OpenGL ES 3.0 renderer with Material 3 theming, granular framing controls, and folder-based albums managed exclusively through Android's Storage Access Framework (SAF).
+UltimateWallpapers (v1.5.2) targets Android 14+ (`minSdk 34`) and keeps everything local on your device. It pairs a battery-conscious OpenGL ES 3.0 renderer with Material 3 theming, granular framing controls, and folder-based albums managed exclusively through Android's Storage Access Framework (SAF).
 
 <!--
 ## Screenshots
@@ -38,14 +38,19 @@ Place screenshots under `docs/screenshots/` and uncomment this block:
 - **Real-time preview:** Touch zoom and pan directly on the preview surface.
 - **Fine positioning:** `±1%` X/Y offset steppers for precise framing.
 - **Video trimming:** Built-in trim controls for video wallpapers.
+- **Mirror & quarter turns:** Flip a photo horizontally or vertically, or rotate it by 90°.
+- **Copy effects:** Reuse the effects of another photo, or give them to several at once.
 - **Undo / Redo history:** Revert or reapply edits without losing progress.
 - **Flexible viewing modes:** Floating preview and fullscreen editing modes.
-- **3-tier settings hierarchy:** `per-media > per-album > global` overrides so broad defaults and one-off tweaks coexist cleanly.
+- **3-tier settings hierarchy:** `per-media > per-album > global` overrides so broad defaults and one-off tweaks coexist cleanly. Per-media edits follow the file across all albums.
 
 ### Albums & Daily Controls
-- **Dynamic albums:** Folder-backed albums with folder re-authorization support.
+- **Dynamic albums:** Folder-backed albums that update by themselves when files are added or deleted, with folder re-authorization support.
+- **Safe sync:** If an SD card or network share is temporarily unreachable, its media, favorites, and framing are kept.
+- **Favorites:** Favorite media come back more often in each shuffle cycle (adjustable weight).
 - **Non-repeating shuffle queue:** Cycles through the album without repeating items, with hold-to-peek preview.
 - **Rotation timer:** Unit selector and slider ranging from 15 seconds to 24 hours.
+- **Dedicated lock screen album:** Optionally show a different album on the lock screen, with its own rotation mode.
 - **Lock screen video handling:** Configurable behavior including natural end-of-playback.
 - **Quick controls:** Home screen gestures, Quick Settings tiles (`Next` and `Pause`), a `2x` speed home screen widget, and app shortcuts.
 

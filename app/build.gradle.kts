@@ -28,8 +28,8 @@ android {
         applicationId = "io.github.ultimatewallpapers"
         minSdk = 34
         targetSdk = 36
-        versionCode = 15
-        versionName = "1.3.3"
+        versionCode = 21
+        versionName = "1.5.2"
     }
 
     signingConfigs {

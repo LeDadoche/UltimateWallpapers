@@ -3,6 +3,7 @@ package io.github.ultimatewallpapers.data.saf
 
 import android.content.ContentResolver
 import android.content.Context
+import android.database.Cursor
 import android.net.Uri
 import android.provider.DocumentsContract
 import io.github.ultimatewallpapers.data.db.AlbumSourceEntity
@@ -18,6 +19,19 @@ data class ScannedMedia(
     val mimeType: String,
     val sizeBytes: Long,
     val lastModified: Long,
+)
+
+/** A folder read during a scan, as designated by its provider. */
+data class ScannedFolder(val treeUri: String, val documentId: String)
+
+/**
+ * @property isComplete false when any part of the source could not be read (unmounted SD card, offline
+ * network provider, revoked permission...). Absence from [items] then does NOT mean the file was deleted.
+ */
+data class SourceScan(
+    val items: List<ScannedMedia>,
+    val isComplete: Boolean,
+    val folders: Set<ScannedFolder> = emptySet(),
 )
 
 /**
@@ -67,24 +81,28 @@ class SafFolderScanner(context: Context) {
             ?: "Source"
     }
 
-    fun scanSource(source: AlbumSourceEntity): List<ScannedMedia> {
+    fun scanSource(source: AlbumSourceEntity): SourceScan {
         val uri = Uri.parse(source.uri)
         return when (source.sourceType) {
             SourceType.FOLDER -> scanTree(uri, source.id, source.includeSubfolders)
-            SourceType.FILE -> listOfNotNull(scanSingleFile(uri, source.id))
+            SourceType.FILE -> scanSingleFile(uri, source.id)
         }
     }
 
-    private fun scanSingleFile(fileUri: Uri, sourceId: Long): ScannedMedia? {
+    private fun scanSingleFile(fileUri: Uri, sourceId: Long): SourceScan {
+        val confirmedEmpty = SourceScan(emptyList(), isComplete = true)
+        val unreadable = SourceScan(emptyList(), isComplete = false)
         return runCatching {
             resolver.query(fileUri, projection, null, null, null)?.use { cursor ->
-                if (!cursor.moveToFirst()) return null
+                if (!cursor.moveToFirst()) {
+                    return if (cursor.isPartialResult()) unreadable else confirmedEmpty
+                }
                 val name = cursor.getString(1) ?: fileUri.lastPathSegment ?: "media"
                 val mime = cursor.getString(2) ?: ""
                 val lastModified = if (cursor.isNull(3)) 0L else cursor.getLong(3)
                 val size = if (cursor.isNull(4)) 0L else cursor.getLong(4)
-                val mediaType = MediaFormatFilter.classify(name, mime) ?: return null
-                ScannedMedia(
+                val mediaType = MediaFormatFilter.classify(name, mime) ?: return confirmedEmpty
+                val media = ScannedMedia(
                     sourceId = sourceId,
                     documentUri = fileUri.toString(),
                     displayName = name,
@@ -93,17 +111,19 @@ class SafFolderScanner(context: Context) {
                     sizeBytes = size,
                     lastModified = lastModified,
                 )
+                SourceScan(listOf(media), isComplete = true)
             }
-        }.getOrNull()
+        }.getOrNull() ?: unreadable
     }
 
     private fun scanTree(
         treeUri: Uri,
         sourceId: Long,
         includeSubfolders: Boolean,
-    ): List<ScannedMedia> {
+    ): SourceScan {
         val rootDocId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
-            ?: return emptyList()
+            ?: return SourceScan(emptyList(), isComplete = false)
+        var isComplete = true
 
         val results = ArrayList<ScannedMedia>(256)
         val pendingFolders = ArrayDeque<String>()
@@ -115,7 +135,7 @@ class SafFolderScanner(context: Context) {
             val currentFolderId = pendingFolders.removeFirst()
             val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, currentFolderId)
 
-            runCatching {
+            val folderFullyRead = runCatching {
                 resolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
                     val colDocId = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
                     val colName = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
@@ -156,10 +176,20 @@ class SafFolderScanner(context: Context) {
                             )
                         )
                     }
-                }
-            }
+                    !cursor.isPartialResult()
+                } ?: false
+            }.getOrDefault(false)
+            if (!folderFullyRead) isComplete = false
         }
 
-        return results
+        val folders = visitedFolders.mapTo(HashSet()) { ScannedFolder(treeUri.toString(), it) }
+        return SourceScan(results, isComplete, folders)
+    }
+
+    /** Remote providers may return a placeholder cursor while still loading, or report an error via extras. */
+    private fun Cursor.isPartialResult(): Boolean {
+        val info = extras ?: return false
+        return info.getBoolean(DocumentsContract.EXTRA_LOADING, false) ||
+            info.getString(DocumentsContract.EXTRA_ERROR) != null
     }
 }

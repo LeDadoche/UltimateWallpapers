@@ -24,6 +24,7 @@ import io.github.ultimatewallpapers.data.model.MIN_FAVORITE_WEIGHT
 import io.github.ultimatewallpapers.data.model.MIN_ROTATION_INTERVAL_SECONDS
 import io.github.ultimatewallpapers.data.model.TransitionMode
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
@@ -67,6 +68,7 @@ class SettingsRepository(context: Context) {
         val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
         val COLOR_PALETTE = stringPreferencesKey("color_palette")
         val FAVORITE_WEIGHT = intPreferencesKey("favorite_weight")
+        val CUSTOMIZATIONS_UNIFIED = booleanPreferencesKey("customizations_unified")
     }
 
     val settingsFlow: Flow<AppSettings> = dataStore.data.map { prefs ->
@@ -110,6 +112,13 @@ class SettingsRepository(context: Context) {
             favoriteWeight = (prefs[Keys.FAVORITE_WEIGHT] ?: DEFAULT_FAVORITE_WEIGHT)
                 .coerceIn(MIN_FAVORITE_WEIGHT, MAX_FAVORITE_WEIGHT),
         )
+    }.distinctUntilChanged() // lock screen cursor writes share this store but do not change settings
+
+    suspend fun areCustomizationsUnified(): Boolean =
+        dataStore.data.first()[Keys.CUSTOMIZATIONS_UNIFIED] ?: false
+
+    suspend fun markCustomizationsUnified() {
+        dataStore.edit { it[Keys.CUSTOMIZATIONS_UNIFIED] = true }
     }
 
     suspend fun setTimerIntervalSeconds(seconds: Int) {

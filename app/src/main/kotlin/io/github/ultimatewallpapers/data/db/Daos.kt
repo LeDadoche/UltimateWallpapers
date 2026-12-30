@@ -114,6 +114,24 @@ interface MediaItemDao {
     @Query("SELECT * FROM media_items WHERE id = :mediaId LIMIT 1")
     suspend fun getById(mediaId: Long): MediaItemEntity?
 
+    @Query("SELECT * FROM media_items ORDER BY id ASC")
+    suspend fun getAll(): List<MediaItemEntity>
+
+    @Query("SELECT * FROM media_items WHERE id IN (SELECT MIN(id) FROM media_items GROUP BY albumId)")
+    fun observeFirstOfEachAlbum(): Flow<List<MediaItemEntity>>
+
+    @Query(
+        """
+        SELECT * FROM media_items
+        WHERE framingOverrideJson IS NOT NULL OR filterOverrideJson IS NOT NULL
+        ORDER BY id ASC
+        """
+    )
+    suspend fun getAllCustomized(): List<MediaItemEntity>
+
+    @Query("SELECT * FROM media_items WHERE substr(documentUri, -length(:suffix)) = :suffix ORDER BY id ASC")
+    suspend fun getByUriSuffix(suffix: String): List<MediaItemEntity>
+
     @Query("SELECT * FROM media_items WHERE id IN (:ids)")
     suspend fun getByIds(ids: List<Long>): List<MediaItemEntity>
 
@@ -147,6 +165,9 @@ interface MediaItemDao {
 
 @Dao
 interface ShuffleDao {
+    @Query("SELECT mediaId FROM shuffle_entries WHERE albumId = :albumId ORDER BY position ASC")
+    fun observeOrder(albumId: Long): Flow<List<Long>>
+
     @Query("SELECT * FROM shuffle_entries WHERE albumId = :albumId ORDER BY position ASC")
     suspend fun getAllForAlbum(albumId: Long): List<ShuffleEntryEntity>
 

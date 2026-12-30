@@ -101,6 +101,9 @@ data class FramingConfig(
     val cropTop: Float = 0.0f,
     val cropRight: Float = 0.0f,
     val cropBottom: Float = 0.0f,
+    /** Mirrors the photo itself (before rotation). */
+    val flipHorizontal: Boolean = false,
+    val flipVertical: Boolean = false,
 )
 
 @Serializable
@@ -160,6 +163,8 @@ data class SyncResult(
     val addedVideos: Int,
     val removedCount: Int,
     val totalCount: Int,
+    /** Sources that could not be (fully) read; their known media were kept untouched. */
+    val unavailableSourceCount: Int = 0,
 ) {
     val totalAdded: Int get() = addedPhotos + addedVideos
 }

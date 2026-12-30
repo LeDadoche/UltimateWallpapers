@@ -180,7 +180,8 @@ class WallpaperGlRenderer(
         glHandler.post {
             val newW = width.coerceAtLeast(1)
             val newH = height.coerceAtLeast(1)
-            if (newW != surfaceWidth || newH != surfaceHeight) {
+            val isResized = newW != surfaceWidth || newH != surfaceHeight
+            if (isResized) {
                 surfaceWidth = newW
                 surfaceHeight = newH
                 releaseSnapshotFbo()
@@ -192,6 +193,9 @@ class WallpaperGlRenderer(
                 GLES30.glViewport(0, 0, surfaceWidth, surfaceHeight)
             }
             renderFrame()
+            // The first frame after a resize still lands in a buffer of the old size, which left the picture
+            // stuck in a corner until something else redrew it. The swap brings a buffer of the right size.
+            if (isResized) renderFrame()
         }
     }
 
@@ -1370,7 +1374,7 @@ class WallpaperGlRenderer(
         }
         val scaleX = if (swapped) halfH else halfW
         val scaleY = if (swapped) halfW else halfH
-        Matrix.scaleM(modelMatrix, 0, scaleX, scaleY, 1f)
+        scaleModelMirrored(framing, swapped, scaleX, scaleY)
         Matrix.multiplyMM(mvpMatrix, 0, projMatrix, 0, modelMatrix, 0)
     }
 
@@ -1417,8 +1421,15 @@ class WallpaperGlRenderer(
         val scaleY = (if (swapped) base.halfW else base.halfH) * zoom
         lastQuadHalfX = scaleX
         lastQuadHalfY = scaleY
-        Matrix.scaleM(modelMatrix, 0, scaleX, scaleY, 1f)
+        scaleModelMirrored(framing, swapped, scaleX, scaleY)
         Matrix.multiplyMM(mvpMatrix, 0, projMatrix, 0, modelMatrix, 0)
+    }
+
+    /** Scales the quad, mirrored as asked. [axesSwapped]: the raw video frame lies on its side. */
+    private fun scaleModelMirrored(framing: FramingConfig, axesSwapped: Boolean, scaleX: Float, scaleY: Float) {
+        val flipX = if (axesSwapped) framing.flipVertical else framing.flipHorizontal
+        val flipY = if (axesSwapped) framing.flipHorizontal else framing.flipVertical
+        Matrix.scaleM(modelMatrix, 0, if (flipX) -scaleX else scaleX, if (flipY) -scaleY else scaleY, 1f)
     }
 
     private fun createProgram(vertexSrc: String, fragmentSrc: String): Int {

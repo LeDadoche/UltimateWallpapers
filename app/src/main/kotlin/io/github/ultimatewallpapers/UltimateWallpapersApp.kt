@@ -4,6 +4,7 @@ package io.github.ultimatewallpapers
 import android.app.Application
 import io.github.ultimatewallpapers.data.db.AppDatabase
 import io.github.ultimatewallpapers.data.prefs.SettingsRepository
+import io.github.ultimatewallpapers.data.repository.AlbumAutoSync
 import io.github.ultimatewallpapers.data.repository.WallpaperRepository
 import io.github.ultimatewallpapers.wallpaper.WallpaperCommandBus
 
@@ -15,6 +16,8 @@ class UltimateWallpapersApp : Application() {
     lateinit var commandBus: WallpaperCommandBus
         private set
     lateinit var repository: WallpaperRepository
+        private set
+    lateinit var albumAutoSync: AlbumAutoSync
         private set
 
     override fun onCreate() {
@@ -28,5 +31,6 @@ class UltimateWallpapersApp : Application() {
             settingsRepository = settingsRepository,
             commandBus = commandBus,
         )
+        albumAutoSync = AlbumAutoSync(this, repository).also { it.start() }
     }
 }

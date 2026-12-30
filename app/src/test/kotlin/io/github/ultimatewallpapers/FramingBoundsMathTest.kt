@@ -4,6 +4,7 @@ package io.github.ultimatewallpapers
 import io.github.ultimatewallpapers.data.model.FitMode
 import io.github.ultimatewallpapers.data.model.FramingConfig
 import io.github.ultimatewallpapers.wallpaper.gl.FramingBoundsMath
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -278,5 +279,34 @@ class FramingBoundsMathTest {
         assertEquals(0.30f, r270.vMin, 0.0001f)
         assertEquals(0.80f, r270.uMax, 0.0001f)
         assertEquals(0.90f, r270.vMax, 0.0001f)
+    }
+
+    @Test
+    fun mirrorFollowsTheScreenWhateverTheRotation() {
+        val upright = FramingBoundsMath.toggleMirrorOnScreen(FramingConfig(), horizontal = true)
+        assertTrue(upright.flipHorizontal)
+        assertTrue(FramingBoundsMath.isMirroredOnScreen(upright, horizontal = true))
+
+        val lying = FramingBoundsMath.toggleMirrorOnScreen(FramingConfig(rotationDegrees = 90f), horizontal = true)
+        assertTrue(lying.flipVertical)
+        assertTrue(FramingBoundsMath.isMirroredOnScreen(lying, horizontal = true))
+
+        assertEquals(FramingConfig(), FramingBoundsMath.toggleMirrorOnScreen(upright, horizontal = true))
+    }
+
+    @Test
+    fun fourQuarterTurnsComeBackToTheStart() {
+        val first = FramingBoundsMath.rotateQuarterTurn(FramingConfig())
+        assertEquals(90f, first.rotationDegrees, 0.001f)
+        assertTrue(first.fitAfterRotation)
+        val full = (1..3).fold(first) { framing, _ -> FramingBoundsMath.rotateQuarterTurn(framing) }
+        assertEquals(FramingConfig(), full)
+    }
+
+    @Test
+    fun framingSavedBeforeMirrorsExistedIsStillRead() {
+        val json = Json { ignoreUnknownKeys = true }
+        val framing = json.decodeFromString<FramingConfig>("""{"zoom":1.5,"offsetX":0.2}""")
+        assertEquals(FramingConfig(zoom = 1.5f, offsetX = 0.2f), framing)
     }
 }

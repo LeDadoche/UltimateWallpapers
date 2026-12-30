@@ -165,6 +165,39 @@ object ShuffleQueuePlanner {
         return mutable to insertIndex
     }
 
+    /** Adds [newItems] at random places in [tail] while preserving the relative order of its items. */
+    fun insertAtRandomPositions(
+        tail: List<Long>,
+        newItems: List<Long>,
+        random: Random = Random.Default,
+    ): List<Long> {
+        val result = tail.toMutableList()
+        for (item in newItems.shuffled(random)) {
+            result.add(random.nextInt(result.size + 1), item)
+        }
+        return result
+    }
+
+    /**
+     * Locates the playing item in a queue that may have lost rows (media deleted from the album).
+     * [positions] are the original, possibly gapped positions of the surviving [mediaIds].
+     * The exact slot wins over a search by id, because favorites appear several times per cycle.
+     * If the playing media itself is gone, returns the item that was due next (or the last one).
+     */
+    fun locateCursorAfterRemovals(
+        positions: List<Int>,
+        mediaIds: List<Long>,
+        currentPosition: Int,
+        currentMediaId: Long,
+    ): Int {
+        if (mediaIds.isEmpty()) return 0
+        val exact = positions.indexOf(currentPosition)
+        if (exact >= 0 && mediaIds[exact] == currentMediaId) return exact
+        val byId = mediaIds.indexOf(currentMediaId)
+        if (byId >= 0) return byId
+        return positions.count { it < currentPosition }.coerceAtMost(mediaIds.lastIndex)
+    }
+
     private fun separateAdjacentDuplicatesInPlace(
         list: MutableList<Long>,
         precedingId: Long?,
