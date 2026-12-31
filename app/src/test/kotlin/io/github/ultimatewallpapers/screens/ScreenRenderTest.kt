@@ -10,8 +10,11 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +26,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -47,6 +51,7 @@ import io.github.ultimatewallpapers.data.model.EffectiveVisualConfig
 import io.github.ultimatewallpapers.data.model.FilterConfig
 import io.github.ultimatewallpapers.data.model.FramingConfig
 import io.github.ultimatewallpapers.data.model.MediaType
+import io.github.ultimatewallpapers.ui.AppSnackbar
 import io.github.ultimatewallpapers.ui.FavoriteFrequencyCard
 import io.github.ultimatewallpapers.ui.HomeScreen
 import io.github.ultimatewallpapers.ui.ScreenPreview
@@ -483,6 +488,19 @@ class ScreenRenderTest(private val variant: Variant) {
             ),
         ).performClick()
         check("editor_fullscreen")
+    }
+
+    @Test
+    fun message() {
+        show {
+            val host = remember { SnackbarHostState() }
+            LaunchedEffect(Unit) {
+                host.showSnackbar(string(R.string.snackbar_wallpaper_changed), string(R.string.action_show))
+            }
+            SnackbarHost(host) { AppSnackbar(it) }
+        }
+        compose.onNodeWithText(string(R.string.action_show)).assertIsDisplayed()
+        check("message")
     }
 
     companion object {

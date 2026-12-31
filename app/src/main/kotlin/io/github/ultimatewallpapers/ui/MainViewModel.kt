@@ -25,6 +25,7 @@ import io.github.ultimatewallpapers.data.model.LongVideoBehavior
 import io.github.ultimatewallpapers.data.model.SourceType
 import io.github.ultimatewallpapers.data.model.SyncResult
 import io.github.ultimatewallpapers.data.model.TransitionMode
+import io.github.ultimatewallpapers.data.prefs.LastPlace
 import io.github.ultimatewallpapers.data.repository.DeletedBackup
 import io.github.ultimatewallpapers.data.repository.QueueSnapshot
 import io.github.ultimatewallpapers.wallpaper.WallpaperCommand
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -207,10 +209,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _hasUnsavedDraftChanges = MutableStateFlow(false)
     val hasUnsavedDraftChanges: StateFlow<Boolean> = _hasUnsavedDraftChanges.asStateFlow()
 
-    private val _isManuallyPickedMedia = MutableStateFlow(false)
-    val isManuallyPickedMedia: StateFlow<Boolean> = _isManuallyPickedMedia.asStateFlow()
+    /** Whether the media was edited since it was opened, saved or not. The editor then never leaves it by itself. */
+    private val isMediaEdited = MutableStateFlow(false)
+    private var lastSeenWallpaperId: Long? = null
 
-    // Floating ~5s info notice when wallpaper changes in background while editing
+    /** Screens to show when the app starts, null until they are known. */
+    private val _startScreens = MutableStateFlow<List<AppScreen>?>(null)
+    internal val startScreens: StateFlow<List<AppScreen>?> = _startScreens.asStateFlow()
+    private val openScreens = MutableStateFlow<List<String>>(emptyList())
+
+    // Floating ~5s info notice when the wallpaper changes while an edited photo is open
     private val _editProtectedNoticeToken = MutableStateFlow<Long?>(null)
     val editProtectedNoticeToken: StateFlow<Long?> = _editProtectedNoticeToken.asStateFlow()
     private var editNoticeTimeoutJob: Job? = null
@@ -244,7 +252,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             refreshPersistedReadUris()
             val active = repository.ensureDefaultAlbum()
-            _selectedAlbumId.value = active.id
+            val lastPlace = settingsRepository.getLastPlace()
+            val screens = AppScreen.toReopen(lastPlace.screens)
+            _selectedAlbumId.value = lastPlace.albumId
+                ?.takeIf { id -> screens.last() == AppScreen.ALBUMS && repository.albumSummariesFlow.first().any { it.id == id } }
+                ?: active.id
+            // The editor waits for its photo below, so as not to open empty
+            if (screens.last() != AppScreen.EDITOR) _startScreens.value = screens
             val mergedCount = repository.unifyCustomizationsOnce()
             if (mergedCount > 0) {
                 _backupFeedback.value = BackupFeedbackDialogState(
@@ -262,13 +276,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         message = message,
                     )
             }
+            openLastEditedMedia(lastPlace.editedMediaId.takeIf { screens.last() == AppScreen.EDITOR })
+            selectionJob?.join()
+            _startScreens.value = screens
             // Sync folders on app open; the queue order only changes if the user opted in
             runSync(active.id, showWhenZero = false, isAutomatic = true)
             if (repository.settingsFlow.first().reshuffleOnServiceRestart) {
                 repository.reshuffleUpcomingActiveAlbum(forceFullCycle = false)
             }
-            selectCurrentLiveMediaForEditing()
+            // Leaves alone the photo that may have been opened during the sync
+            selectionJob?.join()
+            if (_editingMedia.value == null) selectCurrentLiveMediaForEditing() else reconcileEditingMediaIfDeleted()
             refreshQueueSnapshot()
+        }
+
+        viewModelScope.launch {
+            combine(openScreens, _editingMedia, isMediaEdited, _selectedAlbumId) { screens, media, isEdited, albumId ->
+                val isKept = media != null && (isEdited || media.albumId != repository.getActiveAlbumId())
+                LastPlace(screens = screens, editedMediaId = media?.id?.takeIf { isKept }, albumId = albumId)
+            }
+                .filter { it.screens.isNotEmpty() }
+                .distinctUntilChanged()
+                .collect { settingsRepository.saveLastPlace(it) }
         }
 
         viewModelScope.launch {
@@ -305,6 +334,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 .distinctUntilChanged()
                 .collect { refreshScreenPreviews() }
         }
+    }
+
+    /** Remembers the screens opened one over the other, for the next time the app starts. */
+    fun onScreensChanged(names: List<String>) {
+        openScreens.value = names
     }
 
     fun refreshScreenPreviews() {
@@ -820,7 +854,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Framing Editor & Multi-step Undo ---
 
-    fun notifyEditModeProtectedOnResume() {
+    /** Called with the wallpaper of the phone whenever the app is in front, so also when coming back to it. */
+    fun onWallpaperSeen(mediaId: Long?, isEditorOpen: Boolean) {
+        if (mediaId == null) return
+        val hasChanged = lastSeenWallpaperId != null && lastSeenWallpaperId != mediaId
+        lastSeenWallpaperId = mediaId
+        if (!hasChanged || !isEditorOpen) return
+        viewModelScope.launch {
+            val wallpaper = repository.getMediaById(mediaId)
+            when (EditorNavigation.reactionToWallpaperChange(_editingMedia.value, isMediaEdited.value, wallpaper)) {
+                WallpaperChangeReaction.NONE -> Unit
+                WallpaperChangeReaction.FOLLOW -> selectCurrentLiveMediaForEditing(onlyIfUntouched = true)
+                WallpaperChangeReaction.NOTIFY -> notifyWallpaperChanged()
+            }
+        }
+    }
+
+    private fun notifyWallpaperChanged() {
         editNoticeTimeoutJob?.cancel()
         val token = SystemClock.uptimeMillis()
         _editProtectedNoticeToken.value = token
@@ -857,29 +907,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectMediaForEditing(media: MediaItemEntity) {
-        openInEditor(media.id, manuallyPicked = true) { repository.getMediaById(media.id) ?: media }
+        openInEditor(media.id) { repository.getMediaById(media.id) ?: media }
     }
 
     private fun selectQueueIndexForEditing(index: Int, media: MediaItemEntity) {
         _editorQueueAnchor.value = index
-        openInEditor(media.id, manuallyPicked = true, keepsQueueAnchor = true) {
+        openInEditor(media.id, keepsQueueAnchor = true) {
             repository.getMediaById(media.id) ?: media
         }
     }
 
-    fun selectCurrentLiveMediaForEditing() {
-        openInEditor(requestedId = null, manuallyPicked = false) {
-            runtimeStatus.value.currentMediaId?.let { repository.getMediaById(it) }
-                ?: repository.getCurrentOrStartActiveMedia()
-                ?: selectedAlbumMedia.value.firstOrNull()
+    /** @param onlyIfUntouched gives up if the photo is edited while the wallpaper is loading. */
+    fun selectCurrentLiveMediaForEditing(onlyIfUntouched: Boolean = false) {
+        openInEditor(requestedId = null, onlyIfUntouched = onlyIfUntouched) { findCurrentLiveMedia() }
+    }
+
+    private suspend fun findCurrentLiveMedia(): MediaItemEntity? =
+        runtimeStatus.value.currentMediaId?.let { repository.getMediaById(it) }
+            ?: repository.getCurrentOrStartActiveMedia()
+            ?: selectedAlbumMedia.value.firstOrNull()
+
+    private fun openLastEditedMedia(mediaId: Long?) {
+        openInEditor(requestedId = mediaId) {
+            mediaId?.let { repository.getMediaById(it) } ?: findCurrentLiveMedia()
         }
     }
 
     /** Saves what is pending, then loads another media. A quicker request replaces the one still loading. */
     private fun openInEditor(
         requestedId: Long?,
-        manuallyPicked: Boolean,
         keepsQueueAnchor: Boolean = false,
+        onlyIfUntouched: Boolean = false,
         find: suspend () -> MediaItemEntity?,
     ) {
         pendingSelectionId = requestedId
@@ -898,11 +956,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 null
             }
+            if (onlyIfUntouched && isMediaEdited.value) {
+                notifyWallpaperChanged()
+                return@launch
+            }
             // Edits made on the previous media while this one was loading
             flushDraft()
             val previousId = _editingMedia.value?.id
             if (previousId != null && previousId != media?.id) _previousEditedMediaId.value = previousId
-            _isManuallyPickedMedia.value = manuallyPicked
+            isMediaEdited.value = false
             if (queuePosition != null) _editorQueueAnchor.value = queuePosition
             _editingMedia.value = media
             pendingSelectionId = null
@@ -990,8 +1052,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun showDraft(framing: FramingConfig, filters: FilterConfig) {
         _draftVisualConfig.value = _draftVisualConfig.value.copy(framing = framing, filters = filters)
         _hasUnsavedDraftChanges.value = (framing to filters) != savedDraftBaseline
-        // From here on, the wallpaper changing in the background must not replace this media
-        _isManuallyPickedMedia.value = true
+        // Undoing everything makes it an untouched media again
+        isMediaEdited.value = draftUndoStack.isNotEmpty()
         autoSaveJob?.cancel()
         autoSaveJob = viewModelScope.launch {
             delay(AUTO_SAVE_DELAY_MS)
@@ -1092,7 +1154,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             flushDraft()?.join()
             repository.startFromMediaNow(repository.getMediaById(media.id) ?: media)
-            _isManuallyPickedMedia.value = false
             dismissEditProtectedNotice()
             delay(120L)
             refreshQueueSnapshot()
@@ -1141,7 +1202,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (_editingMedia.value?.id != mediaId) return
         _editingMedia.value = updated
         resetDraftTo(updated, resolved)
-        if (undoTo != null) recordUndoCheckpoint(undoTo.framing, undoTo.filters, isContinuousGesture = false)
+        if (undoTo != null) {
+            recordUndoCheckpoint(undoTo.framing, undoTo.filters, isContinuousGesture = false)
+            isMediaEdited.value = true
+        }
     }
 
     fun saveDraftAsGlobalDefault() {
