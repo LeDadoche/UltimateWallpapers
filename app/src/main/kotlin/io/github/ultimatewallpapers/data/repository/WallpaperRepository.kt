@@ -205,29 +205,39 @@ class WallpaperRepository(
     }
 
     /**
-     * Gives [filters] to all the files of [mediaIds], leaving their framing alone.
-     * @return the previous stored filters by media id, to be handed to [restoreFilterOverrides] for undo.
+     * Gives [framing] and [filters] to all the files of [mediaIds]. Each video keeps its own trimming.
+     * @return the previous stored customizations, to be handed to [restoreCustomizations] for undo.
      */
-    suspend fun copyFiltersToMedia(
+    suspend fun copyVisualConfigToMedia(
         mediaIds: Set<Long>,
+        framing: FramingConfig,
         filters: FilterConfig,
-    ): Map<Long, String?> = withContext(Dispatchers.IO) {
+    ): List<SharedCustomizationPlanner.Row> = withContext(Dispatchers.IO) {
         val filterJson = json.encodeToString(filters)
         val previous = db.withTransaction {
             val all = mediaDao.getAll()
             val keys = all.filter { it.id in mediaIds }
                 .mapTo(HashSet()) { SharedCustomizationPlanner.keyOf(it.documentUri) }
             val rows = all.filter { SharedCustomizationPlanner.keyOf(it.documentUri) in keys }
-            rows.forEach { mediaDao.updateFilterOverride(it.id, filterJson) }
-            rows.associate { it.id to it.filterOverrideJson }
+            for (row in rows) {
+                val ownFraming = row.framingOverrideJson?.let {
+                    runCatching { json.decodeFromString<FramingConfig>(it) }.getOrNull()
+                } ?: FramingConfig()
+                mediaDao.updateFramingOverride(row.id, json.encodeToString(framing.withTrimmingOf(ownFraming)))
+                mediaDao.updateFilterOverride(row.id, filterJson)
+            }
+            rows.map { it.toCustomizationRow() }
         }
         commandBus.send(WallpaperCommand.RefreshCurrentVisuals)
         previous
     }
 
-    suspend fun restoreFilterOverrides(previous: Map<Long, String?>) = withContext(Dispatchers.IO) {
+    suspend fun restoreCustomizations(previous: List<SharedCustomizationPlanner.Row>) = withContext(Dispatchers.IO) {
         db.withTransaction {
-            previous.forEach { (mediaId, filterJson) -> mediaDao.updateFilterOverride(mediaId, filterJson) }
+            for (row in previous) {
+                mediaDao.updateFramingOverride(row.id, row.framingJson)
+                mediaDao.updateFilterOverride(row.id, row.filterJson)
+            }
         }
         commandBus.send(WallpaperCommand.RefreshCurrentVisuals)
     }
@@ -1255,13 +1265,11 @@ class WallpaperRepository(
         }
 
         val favoriteIds = mediaDao.getFavoriteIdsForAlbum(albumId).toSet()
-        val hasFavorites = allValidIds.any { it in favoriteIds }
-        val hasNonFavorites = hasFavorites && allValidIds.any { it !in favoriteIds }
-        val effectiveWeight = if (allValidIds.size > 1 && hasFavorites && hasNonFavorites) {
-            favoriteWeight.coerceIn(MIN_FAVORITE_WEIGHT, MAX_FAVORITE_WEIGHT)
-        } else {
-            1
-        }
+        val effectiveWeight = ShuffleQueuePlanner.effectiveFavoriteWeight(
+            allIds = allValidIds,
+            favoriteIds = favoriteIds,
+            favoriteWeight = favoriteWeight,
+        )
 
         val state = playbackStateDao.getState()
         val existingQueue = shuffleDao.getAllForAlbum(albumId)
@@ -1400,13 +1408,11 @@ class WallpaperRepository(
         if (allIds.size <= 1) return
 
         val favoriteIds = mediaDao.getFavoriteIdsForAlbum(albumId).toSet()
-        val hasFavorites = allIds.any { it in favoriteIds }
-        val hasNonFavorites = hasFavorites && allIds.any { it !in favoriteIds }
-        val effectiveWeight = if (hasFavorites && hasNonFavorites) {
-            favoriteWeightOf(albumId, settings)
-        } else {
-            1
-        }
+        val effectiveWeight = ShuffleQueuePlanner.effectiveFavoriteWeight(
+            allIds = allIds,
+            favoriteIds = favoriteIds,
+            favoriteWeight = favoriteWeightOf(albumId, settings),
+        )
 
         val currentPos = queuePositionLocked(albumId, queue, settings)
 

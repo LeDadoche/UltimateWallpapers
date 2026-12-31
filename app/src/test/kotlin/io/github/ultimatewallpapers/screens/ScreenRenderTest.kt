@@ -72,6 +72,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.util.ReflectionHelpers
 import org.robolectric.util.ReflectionHelpers.ClassParameter
+import java.text.NumberFormat
 
 /**
  * Draws the screens without a phone, and fails when a text is cut.
@@ -319,11 +320,17 @@ class ScreenRenderTest(private val variant: Variant) {
         check("album_favorite_frequency")
     }
 
-    private fun showEditor(framing: FramingConfig = FramingConfig(), filters: FilterConfig = FilterConfig()) = show {
+    private fun showEditor(
+        framing: FramingConfig = FramingConfig(),
+        filters: FilterConfig = FilterConfig(),
+        albumMedia: List<MediaItemEntity> = photos.take(30),
+        onCopySettingsFrom: (MediaItemEntity) -> Unit = {},
+        onCopySettingsTo: (Set<Long>) -> Unit = {},
+    ) = show {
         var draft by remember { mutableStateOf(EffectiveVisualConfig(framing, filters)) }
         FramingEditorTab(
             albumName = albums[0].name,
-            albumMedia = photos.take(30),
+            albumMedia = albumMedia,
             queue = photos,
             queueAnchor = 1_233,
             editingMedia = photos[1_233],
@@ -345,8 +352,8 @@ class ScreenRenderTest(private val variant: Variant) {
             onUndoLastEdit = {},
             onRedoLastEdit = {},
             onResetAll = {},
-            onCopyEffectsFrom = {},
-            onCopyEffectsTo = {},
+            onCopySettingsFrom = onCopySettingsFrom,
+            onCopySettingsTo = onCopySettingsTo,
             onTransitionModeSelected = {},
             onTransitionDurationChanged = {},
             onStartFromThisWallpaper = {},
@@ -383,6 +390,55 @@ class ScreenRenderTest(private val variant: Variant) {
         showEditor(editedFraming, editedFilters)
         compose.onNodeWithText(string(R.string.editor_tab_effects)).performClick()
         check("editor_effects")
+    }
+
+    /** Two folders whose photos alternate in the album, the edited photo (1 234) being in "Summer". */
+    private val twoFolders = photos.subList(1_213, 1_243).map {
+        val folder = if (it.id % 2 == 0L) "Summer" else "Winter"
+        val tree = "content://com.android.externalstorage.documents/tree/primary%3APictures"
+        it.copy(documentUri = "$tree/document/primary%3APictures%2F$folder%2F${it.displayName}")
+    }
+
+    private fun openCopySheet() {
+        compose.onNodeWithText(string(R.string.editor_copy)).performClick()
+        compose.waitForIdle()
+    }
+
+    @OptIn(ExperimentalRoborazziApi::class)
+    private fun checkCopySheet(name: String) {
+        compose.waitForIdle()
+        captureScreenRoboImage("build/screens/${variant.label}/$name.png")
+        assertNoCutText(name)
+    }
+
+    private fun numberOf(id: Long) = NumberFormat.getIntegerInstance()
+        .format(twoFolders.indexOfFirst { it.id == id } + 1)
+
+    @Test
+    fun editorCopyOpensOnTheFolder() {
+        var source: MediaItemEntity? = null
+        showEditor(albumMedia = twoFolders, onCopySettingsFrom = { source = it })
+        openCopySheet()
+        checkCopySheet("editor_copy_folder")
+        compose.onNodeWithText(numberOf(1_231L)).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.copy_settings_take)).performClick()
+        assertEquals("The photo before it in the same folder", 1_232L, source?.id)
+    }
+
+    @Test
+    fun editorCopyShowsTheWholeAlbum() {
+        var receivers = emptySet<Long>()
+        showEditor(albumMedia = twoFolders, onCopySettingsTo = { receivers = it })
+        openCopySheet()
+        compose.onNodeWithText(string(R.string.copy_settings_whole_album)).performClick()
+        compose.onNodeWithText(string(R.string.copy_settings_to)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(numberOf(1_235L)).performClick()
+        checkCopySheet("editor_copy_album")
+        compose.onNodeWithText(
+            compose.activity.resources.getQuantityString(R.plurals.copy_settings_apply_to, 1, 1),
+        ).performClick()
+        assertEquals(setOf(1_235L), receivers)
     }
 
     @Test
