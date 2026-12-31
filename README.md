@@ -84,6 +84,12 @@ The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 ./gradlew testDebugUnitTest
 ```
 
+The tests also draw the main screens without a device (Robolectric), in English and French, and fail when a text is cut. The first run downloads the Android runtime used for that. To keep the pictures in `app/build/screens`:
+```bash
+./gradlew testDebugUnitTest -PrecordScreens
+```
+The OpenGL preview stays empty in these pictures; only a real device shows it.
+
 ### Signed Release Build
 Release builds enable R8 minification, resource shrinking, and APK Signature Scheme v2/v3/v4 (v1 is disabled).
 
@@ -111,7 +117,7 @@ Keep a backup of your keystore and `keystore.properties` so future builds can up
 - **Language & UI:** Kotlin, Jetpack Compose, Material 3
 - **Rendering & Media:** OpenGL ES 3.0, AndroidX Media3 (ExoPlayer)
 - **Persistence:** Room (SQLite via KSP), DataStore Preferences, `kotlinx.serialization` (JSON)
-- **Testing:** JUnit, `kotlinx-coroutines-test`
+- **Testing:** JUnit, `kotlinx-coroutines-test`, Robolectric, Roborazzi
 
 ## Contributing
 
