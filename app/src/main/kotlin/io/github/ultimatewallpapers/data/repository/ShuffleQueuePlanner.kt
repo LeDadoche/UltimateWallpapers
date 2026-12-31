@@ -16,6 +16,18 @@ import kotlin.random.Random
  */
 object ShuffleQueuePlanner {
 
+    /**
+     * How many times each favorite really appears per cycle of these media. Once when there is nothing
+     * to favor. A lone favorite is limited in a small album, where it would otherwise follow itself.
+     */
+    fun effectiveFavoriteWeight(allIds: Collection<Long>, favoriteIds: Set<Long>, favoriteWeight: Int): Int {
+        val favoriteCount = allIds.count { it in favoriteIds }
+        val otherCount = allIds.size - favoriteCount
+        if (favoriteWeight <= 1 || favoriteCount == 0 || otherCount == 0) return 1
+        val weight = favoriteWeight.coerceIn(MIN_FAVORITE_WEIGHT, MAX_FAVORITE_WEIGHT)
+        return if (favoriteCount == 1) weight.coerceAtMost(otherCount + 1) else weight
+    }
+
     fun buildNonRepeatingCycle(
         allIds: List<Long>,
         recentMediaIds: List<Long> = emptyList(),
@@ -25,13 +37,7 @@ object ShuffleQueuePlanner {
     ): List<Long> {
         if (allIds.size <= 1) return allIds.toList()
 
-        val hasFavorites = favoriteIds.isNotEmpty() && allIds.any { it in favoriteIds }
-        val hasNonFavorites = hasFavorites && allIds.any { it !in favoriteIds }
-        val effectiveWeight = if (favoriteWeight > 1 && hasFavorites && hasNonFavorites) {
-            favoriteWeight.coerceIn(MIN_FAVORITE_WEIGHT, MAX_FAVORITE_WEIGHT)
-        } else {
-            1
-        }
+        val effectiveWeight = effectiveFavoriteWeight(allIds, favoriteIds, favoriteWeight)
 
         val result = if (effectiveWeight > 1) {
             ArrayList<Long>(allIds.size * 2).apply {

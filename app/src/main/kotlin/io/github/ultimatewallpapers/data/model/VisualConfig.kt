@@ -132,8 +132,11 @@ const val MIN_ROTATION_INTERVAL_SECONDS = 15
 const val MAX_ROTATION_INTERVAL_SECONDS = 86_400
 
 const val MIN_FAVORITE_WEIGHT = 2
-const val MAX_FAVORITE_WEIGHT = 5
+const val MAX_FAVORITE_WEIGHT = 10
 const val DEFAULT_FAVORITE_WEIGHT = 3
+
+/** The choices offered for an album. */
+val FAVORITE_WEIGHT_OPTIONS = listOf(MIN_FAVORITE_WEIGHT, 3, 4, 5, MAX_FAVORITE_WEIGHT)
 
 /** How many times a favorite appears per cycle of an album that may not have its own choice yet. */
 fun resolveFavoriteWeight(albumWeight: Int?, defaultWeight: Int): Int =

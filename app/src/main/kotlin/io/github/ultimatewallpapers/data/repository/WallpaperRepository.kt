@@ -1217,13 +1217,11 @@ class WallpaperRepository(
         }
 
         val favoriteIds = mediaDao.getFavoriteIdsForAlbum(albumId).toSet()
-        val hasFavorites = allValidIds.any { it in favoriteIds }
-        val hasNonFavorites = hasFavorites && allValidIds.any { it !in favoriteIds }
-        val effectiveWeight = if (allValidIds.size > 1 && hasFavorites && hasNonFavorites) {
-            favoriteWeight.coerceIn(MIN_FAVORITE_WEIGHT, MAX_FAVORITE_WEIGHT)
-        } else {
-            1
-        }
+        val effectiveWeight = ShuffleQueuePlanner.effectiveFavoriteWeight(
+            allIds = allValidIds,
+            favoriteIds = favoriteIds,
+            favoriteWeight = favoriteWeight,
+        )
 
         val state = playbackStateDao.getState()
         val existingQueue = shuffleDao.getAllForAlbum(albumId)
@@ -1362,13 +1360,11 @@ class WallpaperRepository(
         if (allIds.size <= 1) return
 
         val favoriteIds = mediaDao.getFavoriteIdsForAlbum(albumId).toSet()
-        val hasFavorites = allIds.any { it in favoriteIds }
-        val hasNonFavorites = hasFavorites && allIds.any { it !in favoriteIds }
-        val effectiveWeight = if (hasFavorites && hasNonFavorites) {
-            favoriteWeightOf(albumId, settings)
-        } else {
-            1
-        }
+        val effectiveWeight = ShuffleQueuePlanner.effectiveFavoriteWeight(
+            allIds = allIds,
+            favoriteIds = favoriteIds,
+            favoriteWeight = favoriteWeightOf(albumId, settings),
+        )
 
         val currentPos = queuePositionLocked(albumId, queue, settings)
 

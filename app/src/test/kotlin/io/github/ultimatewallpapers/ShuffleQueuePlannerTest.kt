@@ -170,6 +170,35 @@ class ShuffleQueuePlannerTest {
     }
 
     @Test
+    fun highestWeightAppliesInFullToLargeAlbums() {
+        val cycle = ShuffleQueuePlanner.buildNonRepeatingCycle(
+            allIds = (1L..1_000L).toList(),
+            favoriteIds = setOf(1L, 2L),
+            favoriteWeight = 10,
+            random = Random(3),
+        )
+        assertEquals(2 * 10 + 998, cycle.size)
+        assertEquals(10, cycle.count { it == 1L })
+    }
+
+    @Test
+    fun loneFavoriteNeverFollowsItselfInSmallAlbum() {
+        repeat(40) { seed ->
+            val cycle = ShuffleQueuePlanner.buildNonRepeatingCycle(
+                allIds = (1L..4L).toList(),
+                favoriteIds = setOf(1L),
+                favoriteWeight = 10,
+                random = Random(seed),
+            )
+            // Three other media leave room for four appearances
+            assertEquals(4, cycle.count { it == 1L })
+            for (i in 1 until cycle.size) {
+                assertNotEquals("Adjacent duplicate at index $i for seed $seed: $cycle", cycle[i - 1], cycle[i])
+            }
+        }
+    }
+
+    @Test
     fun weightedCycleKeepsSinglePassWhenAllMediaAreFavorites() {
         val ids = (1L..8L).toList()
         val cycle = ShuffleQueuePlanner.buildNonRepeatingCycle(
