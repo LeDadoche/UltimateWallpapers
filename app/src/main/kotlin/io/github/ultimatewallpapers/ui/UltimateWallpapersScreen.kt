@@ -99,8 +99,7 @@ import io.github.ultimatewallpapers.R
 import io.github.ultimatewallpapers.data.db.AlbumSourceEntity
 import io.github.ultimatewallpapers.data.db.AlbumSummary
 import io.github.ultimatewallpapers.data.db.MediaItemEntity
-import io.github.ultimatewallpapers.data.model.MAX_FAVORITE_WEIGHT
-import io.github.ultimatewallpapers.data.model.MIN_FAVORITE_WEIGHT
+import io.github.ultimatewallpapers.data.model.FAVORITE_WEIGHT_OPTIONS
 import io.github.ultimatewallpapers.data.model.MediaType
 import io.github.ultimatewallpapers.data.model.SourceType
 import io.github.ultimatewallpapers.data.model.resolveFavoriteWeight
@@ -515,8 +514,8 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
                         onUndoLastEdit = { viewModel.undoLastDraftEdit() },
                         onRedoLastEdit = { viewModel.redoLastDraftEdit() },
                         onResetAll = { viewModel.resetWholeDraft() },
-                        onCopyEffectsFrom = { viewModel.copyFiltersFrom(it) },
-                        onCopyEffectsTo = { viewModel.copyFiltersTo(it) },
+                        onCopySettingsFrom = { viewModel.copySettingsFrom(it) },
+                        onCopySettingsTo = { viewModel.copySettingsTo(it) },
                         onTransitionModeSelected = { viewModel.setTransitionMode(it) },
                         onTransitionDurationChanged = { viewModel.setTransitionDurationMs(it) },
                         onStartFromThisWallpaper = { viewModel.startFromEditingMediaNow() },
@@ -1502,7 +1501,7 @@ internal fun FavoriteFrequencyCard(weight: Int, onWeightSelected: (Int) -> Unit)
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                (MIN_FAVORITE_WEIGHT..MAX_FAVORITE_WEIGHT).forEach { option ->
+                FAVORITE_WEIGHT_OPTIONS.forEach { option ->
                     FilterChip(
                         selected = option == weight,
                         onClick = { onWeightSelected(option) },

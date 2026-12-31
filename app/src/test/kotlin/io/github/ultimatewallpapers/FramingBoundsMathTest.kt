@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.ultimatewallpapers
 
+import io.github.ultimatewallpapers.data.model.BackdropMode
 import io.github.ultimatewallpapers.data.model.FitMode
 import io.github.ultimatewallpapers.data.model.FramingConfig
 import io.github.ultimatewallpapers.wallpaper.gl.FramingBoundsMath
@@ -308,5 +309,23 @@ class FramingBoundsMathTest {
         val json = Json { ignoreUnknownKeys = true }
         val framing = json.decodeFromString<FramingConfig>("""{"zoom":1.5,"offsetX":0.2}""")
         assertEquals(FramingConfig(zoom = 1.5f, offsetX = 0.2f), framing)
+    }
+
+    @Test
+    fun `a solid backdrop saved while it was the default stays solid`() {
+        val json = Json { encodeDefaults = true }
+        val stored = json.encodeToString(FramingConfig(backdropMode = BackdropMode.SOLID_COLOR))
+        assertEquals(BackdropMode.SOLID_COLOR, json.decodeFromString<FramingConfig>(stored).backdropMode)
+        assertEquals(BackdropMode.AMBIENT_BLUR, FramingConfig().backdropMode)
+    }
+
+    @Test
+    fun `copied settings keep the trimming of the video that receives them`() {
+        val source = FramingConfig(zoom = 2f, cropTop = 0.1f, videoStartMs = 5_000L, videoEndMs = 9_000L)
+        val own = FramingConfig(zoom = 0.5f, videoStartMs = 100L)
+        assertEquals(
+            FramingConfig(zoom = 2f, cropTop = 0.1f, videoStartMs = 100L),
+            source.withTrimmingOf(own),
+        )
     }
 }
