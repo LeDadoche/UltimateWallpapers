@@ -103,7 +103,7 @@ val SurfaceContainerHighDark = Color(0xFF262B2F)
 val SurfaceContainerHighestDark = Color(0xFF30353A)
 
 // =============================================================================
-// 2. CORAL_PEACH (Corail & Pêche)
+// 2. CORAL_PEACH
 // =============================================================================
 
 val CoralPrimaryLight = Color(0xFF9C4133)
@@ -167,7 +167,7 @@ val CoralSurfaceContainerHighDark = Color(0xFF322826)
 val CoralSurfaceContainerHighestDark = Color(0xFF3D3230)
 
 // =============================================================================
-// 3. EMERALD_MINT (Émeraude & Menthe)
+// 3. EMERALD_MINT
 // =============================================================================
 
 val EmeraldPrimaryLight = Color(0xFF006B58)
@@ -231,7 +231,7 @@ val EmeraldSurfaceContainerHighDark = Color(0xFF252B29)
 val EmeraldSurfaceContainerHighestDark = Color(0xFF303634)
 
 // =============================================================================
-// 4. INDIGO_LAVENDER (Indigo & Lavande)
+// 4. INDIGO_LAVENDER
 // =============================================================================
 
 val IndigoPrimaryLight = Color(0xFF4557B6)
@@ -295,7 +295,7 @@ val IndigoSurfaceContainerHighDark = Color(0xFF292930)
 val IndigoSurfaceContainerHighestDark = Color(0xFF34343B)
 
 // =============================================================================
-// 5. AMBER_SLATE (Ambre & Ardoise)
+// 5. AMBER_SLATE
 // =============================================================================
 
 val AmberPrimaryLight = Color(0xFF825500)
