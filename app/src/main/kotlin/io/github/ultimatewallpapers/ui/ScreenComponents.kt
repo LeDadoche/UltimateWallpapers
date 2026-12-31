@@ -25,7 +25,10 @@ import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -86,6 +89,26 @@ internal fun ScreenHeader(
 internal fun BackButton(onBack: () -> Unit) {
     IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+    }
+}
+
+/** Message shown over a screen, in the colors of the app rather than the reversed ones of Material. */
+@Composable
+internal fun AppSnackbar(data: SnackbarData) {
+    val shape = RoundedCornerShape(20.dp)
+    Snackbar(
+        modifier = Modifier
+            .padding(12.dp)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+        action = data.visuals.actionLabel?.let { label ->
+            { TextButton(onClick = { data.performAction() }) { Text(label) } }
+        },
+        shape = shape,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        actionContentColor = MaterialTheme.colorScheme.primary,
+    ) {
+        Text(data.visuals.message)
     }
 }
 

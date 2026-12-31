@@ -35,6 +35,16 @@ data class LockScreenPlaybackCursor(
     val mediaId: Long?,
 )
 
+/** Where the user was in the app, to open it there again. */
+data class LastPlace(
+    /** Names of the screens opened one over the other. */
+    val screens: List<String> = emptyList(),
+    /** Photo to open again in the editor, null for the current wallpaper. */
+    val editedMediaId: Long? = null,
+    /** Album opened in "My albums". */
+    val albumId: Long? = null,
+)
+
 private val Context.settingsDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "ultimate_wallpapers_settings",
 )
@@ -69,6 +79,9 @@ class SettingsRepository(context: Context) {
         val COLOR_PALETTE = stringPreferencesKey("color_palette")
         val FAVORITE_WEIGHT = intPreferencesKey("favorite_weight")
         val CUSTOMIZATIONS_UNIFIED = booleanPreferencesKey("customizations_unified")
+        val LAST_SCREENS = stringPreferencesKey("last_screens")
+        val LAST_EDITED_MEDIA_ID = longPreferencesKey("last_edited_media_id")
+        val LAST_ALBUM_ID = longPreferencesKey("last_album_id")
     }
 
     val settingsFlow: Flow<AppSettings> = dataStore.data.map { prefs ->
@@ -112,13 +125,38 @@ class SettingsRepository(context: Context) {
             favoriteWeight = (prefs[Keys.FAVORITE_WEIGHT] ?: DEFAULT_FAVORITE_WEIGHT)
                 .coerceIn(MIN_FAVORITE_WEIGHT, MAX_FAVORITE_WEIGHT),
         )
-    }.distinctUntilChanged() // lock screen cursor writes share this store but do not change settings
+    }.distinctUntilChanged() // the lock screen cursor and the last place share this store
 
     suspend fun areCustomizationsUnified(): Boolean =
         dataStore.data.first()[Keys.CUSTOMIZATIONS_UNIFIED] ?: false
 
     suspend fun markCustomizationsUnified() {
         dataStore.edit { it[Keys.CUSTOMIZATIONS_UNIFIED] = true }
+    }
+
+    suspend fun getLastPlace(): LastPlace {
+        val prefs = dataStore.data.first()
+        return LastPlace(
+            screens = prefs[Keys.LAST_SCREENS]?.split(',').orEmpty(),
+            editedMediaId = prefs[Keys.LAST_EDITED_MEDIA_ID],
+            albumId = prefs[Keys.LAST_ALBUM_ID],
+        )
+    }
+
+    suspend fun saveLastPlace(place: LastPlace) {
+        dataStore.edit { prefs ->
+            prefs[Keys.LAST_SCREENS] = place.screens.joinToString(",")
+            if (place.editedMediaId == null) {
+                prefs.remove(Keys.LAST_EDITED_MEDIA_ID)
+            } else {
+                prefs[Keys.LAST_EDITED_MEDIA_ID] = place.editedMediaId
+            }
+            if (place.albumId == null) {
+                prefs.remove(Keys.LAST_ALBUM_ID)
+            } else {
+                prefs[Keys.LAST_ALBUM_ID] = place.albumId
+            }
+        }
     }
 
     suspend fun setTimerIntervalSeconds(seconds: Int) {

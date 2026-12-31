@@ -262,8 +262,9 @@ fun FramingEditorTab(
     var isFullscreenPreview by rememberSaveable { mutableStateOf(false) }
     var parallaxTestOffset by remember { mutableFloatStateOf(0.5f) }
     var showMediaPicker by remember { mutableStateOf(false) }
-    var showApplyAlbumDialog by remember { mutableStateOf(false) }
-    var showCopySheet by remember { mutableStateOf(false) }
+    // Both act on the photo they were opened for, so they close if the editor moves on to another one
+    var showApplyAlbumDialog by remember(editingMedia?.id) { mutableStateOf(false) }
+    var showCopySheet by remember(editingMedia?.id) { mutableStateOf(false) }
     var isBackdropOpen by rememberSaveable { mutableStateOf(false) }
     var isEyedropperActive by remember(editingMedia?.id) { mutableStateOf(false) }
 

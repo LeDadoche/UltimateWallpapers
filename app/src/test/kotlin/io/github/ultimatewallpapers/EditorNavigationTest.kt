@@ -6,6 +6,10 @@ import io.github.ultimatewallpapers.data.model.MediaType
 import io.github.ultimatewallpapers.ui.EditorNavigation.neighborInQueue
 import io.github.ultimatewallpapers.ui.EditorNavigation.neighborIndex
 import io.github.ultimatewallpapers.ui.EditorNavigation.occurrenceNear
+import io.github.ultimatewallpapers.ui.EditorNavigation.reactionToWallpaperChange
+import io.github.ultimatewallpapers.ui.WallpaperChangeReaction.FOLLOW
+import io.github.ultimatewallpapers.ui.WallpaperChangeReaction.NONE
+import io.github.ultimatewallpapers.ui.WallpaperChangeReaction.NOTIFY
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -68,5 +72,15 @@ class EditorNavigationTest {
         assertNull(neighborInQueue(queueOf(7, 7), current = 0, forward = true, onlyUnframed = false))
         val queue = queueOf(7, 3, 7, framed = setOf(3))
         assertNull(neighborInQueue(queue, current = 0, forward = true, onlyUnframed = true))
+    }
+
+    @Test
+    fun onlyAnUntouchedPhotoMakesWayForTheNewWallpaper() {
+        val (editing, wallpaper) = queueOf(7, 3)
+        assertEquals(FOLLOW, reactionToWallpaperChange(editing, isEdited = false, wallpaper))
+        assertEquals(NOTIFY, reactionToWallpaperChange(editing, isEdited = true, wallpaper))
+        assertEquals(NOTIFY, reactionToWallpaperChange(editing.copy(albumId = 2L), isEdited = false, wallpaper))
+        assertEquals(NONE, reactionToWallpaperChange(editing, isEdited = true, editing))
+        assertEquals(NONE, reactionToWallpaperChange(null, isEdited = false, wallpaper))
     }
 }
