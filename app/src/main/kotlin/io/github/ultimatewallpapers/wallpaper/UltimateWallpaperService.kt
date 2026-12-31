@@ -54,6 +54,9 @@ class UltimateWallpaperService : WallpaperService() {
         private val engineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
         private var loadJob: Job? = null
 
+        /** Media whose picture the renderer holds. Differs from [currentMedia] while the next photo is decoded. */
+        private var renderedMediaId: Long? = null
+
         private var settings: AppSettings = AppSettings()
         private var initialSettingsLoaded = false
         private val initialSettingsDeferred = CompletableDeferred<Unit>()
@@ -489,8 +492,8 @@ class UltimateWallpaperService : WallpaperService() {
                     )
                     val media = currentMedia
                     if (media != null) {
-                        currentVisualConfig = repository.resolveVisualConfig(media, newSettings)
-                        renderer.updateVisualConfig(currentVisualConfig)
+                        val config = repository.resolveVisualConfig(media, newSettings)
+                        if (currentMedia?.id == media.id) applyVisualConfig(media, config)
                     } else {
                         currentVisualConfig = EffectiveVisualConfig(
                             newSettings.globalFraming,
@@ -515,11 +518,12 @@ class UltimateWallpaperService : WallpaperService() {
                         WallpaperCommand.RefreshCurrentVisuals -> {
                             val media = currentMedia ?: return@collect
                             val freshMedia = repository.getMediaById(media.id) ?: media
-                            val prevFraming = currentVisualConfig.framing
                             val newConfig = repository.resolveVisualConfig(freshMedia, settings)
+                            // The wallpaper may have changed meanwhile: the new one has its own settings
+                            if (currentMedia?.id != media.id) return@collect
+                            val prevFraming = currentVisualConfig.framing
                             currentMedia = freshMedia
-                            currentVisualConfig = newConfig
-                            renderer.updateVisualConfig(newConfig)
+                            applyVisualConfig(freshMedia, newConfig)
                             // If trim timestamps changed on the currently playing video, reload clip cleanly
                             if (freshMedia.mediaType == MediaType.VIDEO &&
                                 (prevFraming.videoStartMs != newConfig.framing.videoStartMs ||
@@ -855,6 +859,12 @@ class UltimateWallpaperService : WallpaperService() {
             }
         }
 
+        /** Settings of the media still loading are only kept: they reach the renderer along with its picture. */
+        private fun applyVisualConfig(media: MediaItemEntity, config: EffectiveVisualConfig) {
+            currentVisualConfig = config
+            if (renderedMediaId == media.id) renderer.updateVisualConfig(config)
+        }
+
         private fun displayMedia(
             media: MediaItemEntity,
             startVideoPositionMs: Long,
@@ -887,7 +897,9 @@ class UltimateWallpaperService : WallpaperService() {
                         )
                         if (bitmap != null) {
                             consecutiveLoadErrors = 0
-                            renderer.showPhoto(bitmap, config)
+                            // Not [config]: the settings may have been edited while the photo was decoded
+                            renderer.showPhoto(bitmap, currentVisualConfig)
+                            renderedMediaId = media.id
                         } else {
                             Log.w(TAG, "Failed to decode photo: ${media.displayName}")
                             handleMediaFailure()
@@ -896,6 +908,7 @@ class UltimateWallpaperService : WallpaperService() {
 
                     MediaType.VIDEO -> {
                         renderer.prepareForVideo(config)
+                        renderedMediaId = media.id
                         val shouldPlay = shouldPlayVideoNow()
                         videoPlayer.loadAndPlay(
                             uri = uri,

@@ -962,6 +962,7 @@ class WallpaperGlRenderer(
                     vignette = 0.25f,
                     edgeFeatherUvX = 0f,
                     edgeFeatherUvY = 0f,
+                    toneFloor = BACKDROP_TONE_FLOOR,
                 )
             }
         }
@@ -1140,6 +1141,7 @@ class WallpaperGlRenderer(
         GLES30.glUniform1f(GLES30.glGetUniformLocation(backdropCompositeProgram, "uContrast"), contrast)
         GLES30.glUniform1f(GLES30.glGetUniformLocation(backdropCompositeProgram, "uSaturation"), saturation)
         GLES30.glUniform1f(GLES30.glGetUniformLocation(backdropCompositeProgram, "uVignette"), vignette)
+        GLES30.glUniform1f(GLES30.glGetUniformLocation(backdropCompositeProgram, "uToneFloor"), BACKDROP_TONE_FLOOR)
 
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, srcTexId)
@@ -1175,6 +1177,7 @@ class WallpaperGlRenderer(
         vignette: Float,
         edgeFeatherUvX: Float,
         edgeFeatherUvY: Float,
+        toneFloor: Float = 0f,
     ) {
         val isVideo = activeSource == ActiveSource.VIDEO
         val program = if (isVideo) videoProgram else photoProgram
@@ -1248,6 +1251,7 @@ class WallpaperGlRenderer(
         GLES30.glUniform1f(GLES30.glGetUniformLocation(program, "uSaturation"), saturation)
         GLES30.glUniform1f(GLES30.glGetUniformLocation(program, "uVignette"), vignette)
         GLES30.glUniform2f(GLES30.glGetUniformLocation(program, "uEdgeFeather"), edgeFeatherUvX, edgeFeatherUvY)
+        GLES30.glUniform1f(GLES30.glGetUniformLocation(program, "uToneFloor"), toneFloor)
 
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(texTarget, texId)
@@ -1471,6 +1475,12 @@ class WallpaperGlRenderer(
     companion object {
         private const val BLUR_PYRAMID_LEVELS = 5
 
+        /**
+         * Share of its own light the backdrop always keeps. Its darkening subtracts a fixed amount, which alone
+         * turned the backdrop of dark photos into plain black bars. Light tones never go down to this floor.
+         */
+        private const val BACKDROP_TONE_FLOOR = 0.7f
+
         private const val TRANSITION_TYPE_SNAPSHOT_HOLD = -1
         private const val TRANSITION_TYPE_CROSSFADE = 0
         private const val TRANSITION_TYPE_FADE_BLACK = 1
@@ -1530,6 +1540,7 @@ class WallpaperGlRenderer(
                 color = texture2D(uTexture, vTexCoord);
             }
 
+            vec3 toneFloor = color.rgb * uToneFloor;
             // Brightness
             color.rgb += uBrightness;
             // Contrast
@@ -1537,6 +1548,7 @@ class WallpaperGlRenderer(
             // Saturation
             float luma = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
             color.rgb = mix(vec3(luma), color.rgb, uSaturation);
+            color.rgb = max(color.rgb, toneFloor);
             // Vignette
             if (uVignette > 0.001) {
                 vec2 centered = vScreenUv - vec2(0.5);
@@ -1569,6 +1581,7 @@ class WallpaperGlRenderer(
             uniform float uSaturation;
             uniform float uVignette;
             uniform vec2 uEdgeFeather;
+            uniform float uToneFloor;
             varying vec2 vTexCoord;
             varying vec2 vScreenUv;
             varying vec2 vQuadUv;
@@ -1589,6 +1602,7 @@ class WallpaperGlRenderer(
             uniform float uSaturation;
             uniform float uVignette;
             uniform vec2 uEdgeFeather;
+            uniform float uToneFloor;
             varying vec2 vTexCoord;
             varying vec2 vScreenUv;
             varying vec2 vQuadUv;
@@ -1707,6 +1721,7 @@ class WallpaperGlRenderer(
             uniform float uContrast;
             uniform float uSaturation;
             uniform float uVignette;
+            uniform float uToneFloor;
             varying vec2 vTexCoord;
             void main() {
                 vec2 hp = uHalfPixel;
@@ -1719,11 +1734,13 @@ class WallpaperGlRenderer(
                 sum += texture2D(uTexture, vTexCoord + vec2(0.0, -hp.y * 2.0));
                 sum += texture2D(uTexture, vTexCoord + vec2(-hp.x, -hp.y)) * 2.0;
                 vec3 rgb = sum.rgb / 12.0;
+                vec3 toneFloor = rgb * uToneFloor;
 
                 rgb += uBrightness;
                 rgb = (rgb - 0.5) * uContrast + 0.5;
                 float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
                 rgb = mix(vec3(luma), rgb, uSaturation);
+                rgb = max(rgb, toneFloor);
                 if (uVignette > 0.001) {
                     vec2 centered = vTexCoord - vec2(0.5);
                     float dist = length(centered) * 1.4142;

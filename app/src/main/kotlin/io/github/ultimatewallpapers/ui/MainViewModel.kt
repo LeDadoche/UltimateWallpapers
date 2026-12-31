@@ -252,6 +252,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     message = app.getString(R.string.customizations_unified_message, mergedCount),
                 )
             }
+            val blurredCount = repository.blurBlackBackdropsOnce()
+            if (blurredCount > 0) {
+                val message = app.getString(R.string.black_backdrops_blurred_message, blurredCount)
+                val pending = _backupFeedback.value
+                _backupFeedback.value = pending?.copy(message = pending.message + "\n\n" + message)
+                    ?: BackupFeedbackDialogState(
+                        title = app.getString(R.string.black_backdrops_blurred_title),
+                        message = message,
+                    )
+            }
             // Sync folders on app open; the queue order only changes if the user opted in
             runSync(active.id, showWhenZero = false, isAutomatic = true)
             if (repository.settingsFlow.first().reshuffleOnServiceRestart) {
