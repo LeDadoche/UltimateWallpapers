@@ -93,7 +93,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RangeSlider
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -233,8 +232,8 @@ fun FramingEditorTab(
     onUndoLastEdit: () -> Unit,
     onRedoLastEdit: () -> Unit,
     onResetAll: () -> Unit,
-    onCopyEffectsFrom: (MediaItemEntity) -> Unit,
-    onCopyEffectsTo: (Set<Long>) -> Unit,
+    onCopySettingsFrom: (MediaItemEntity) -> Unit,
+    onCopySettingsTo: (Set<Long>) -> Unit,
     onTransitionModeSelected: (TransitionMode) -> Unit,
     onTransitionDurationChanged: (Int) -> Unit,
     onStartFromThisWallpaper: () -> Unit,
@@ -967,19 +966,19 @@ fun FramingEditorTab(
     }
 
     if (showCopySheet && editingMedia != null) {
-        CopyEffectsSheet(
+        CopySettingsSheet(
             media = albumMedia,
             currentMediaId = editingMedia.id,
             previousMediaId = previousMediaId,
             onDismiss = { showCopySheet = false },
             onCopyFrom = { source ->
                 performConfirmHaptic()
-                onCopyEffectsFrom(source)
+                onCopySettingsFrom(source)
                 showCopySheet = false
             },
             onCopyTo = { ids ->
                 performConfirmHaptic()
-                onCopyEffectsTo(ids)
+                onCopySettingsTo(ids)
                 showCopySheet = false
             },
         )
@@ -1210,7 +1209,7 @@ private fun AdjustmentRow(
                 modifier = Modifier.size(18.dp),
             )
         }
-        Slider(
+        ShortSlider(
             value = value.coerceIn(range.start, range.endInclusive),
             onValueChange = onSlide,
             valueRange = range,
@@ -1764,7 +1763,7 @@ private fun MoreControls(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(stringResource(R.string.framing_parallax_page_start), style = MaterialTheme.typography.labelSmall)
-            Slider(
+            ShortSlider(
                 value = parallaxTestOffset,
                 onValueChange = onParallaxTestOffsetChanged,
                 modifier = Modifier.weight(1f),
@@ -1940,7 +1939,7 @@ internal fun TransitionsControlsSection(
                 color = MaterialTheme.colorScheme.primary,
             )
         }
-        Slider(
+        ShortSlider(
             value = settings.transitionDurationMs.toFloat(),
             onValueChange = { onTransitionDurationChanged(it.roundToInt()) },
             valueRange = 150f..1000f,
@@ -2126,7 +2125,7 @@ private fun RgbChannelSlider(
             Text(label, style = MaterialTheme.typography.bodySmall)
             Text("$value", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium)
         }
-        Slider(
+        ShortSlider(
             value = value.toFloat(),
             onValueChange = { onChange(it.roundToInt().coerceIn(0, 255)) },
             valueRange = 0f..255f,
@@ -2166,7 +2165,7 @@ private fun LabeledSlider(
                 }
             }
         }
-        Slider(
+        ShortSlider(
             value = value.coerceIn(valueRange.start, valueRange.endInclusive),
             onValueChange = onValueChange,
             valueRange = valueRange,

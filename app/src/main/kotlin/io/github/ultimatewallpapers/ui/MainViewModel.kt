@@ -933,25 +933,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     /** Everything back to zero (framing, crop and effects), as a single undoable step. */
     fun resetWholeDraft() = changeDraft(FramingConfig(), FilterConfig(), isContinuousGesture = false)
 
-    fun copyFiltersFrom(media: MediaItemEntity) {
+    /** Framing, crop and effects of [media], as a single undoable step. */
+    fun copySettingsFrom(media: MediaItemEntity) {
         viewModelScope.launch {
             val source = repository.getMediaById(media.id) ?: return@launch
-            updateDraftFilters(repository.resolveVisualConfig(source, settings.value).filters)
+            val copied = repository.resolveVisualConfig(source, settings.value)
+            changeDraft(
+                framing = copied.framing.withTrimmingOf(_draftVisualConfig.value.framing),
+                filters = copied.filters,
+                isContinuousGesture = false,
+            )
         }
     }
 
-    fun copyFiltersTo(mediaIds: Set<Long>) {
-        val filters = _draftVisualConfig.value.filters
+    fun copySettingsTo(mediaIds: Set<Long>) {
+        val draft = _draftVisualConfig.value
         if (mediaIds.isEmpty()) return
         viewModelScope.launch {
-            val previous = repository.copyFiltersToMedia(mediaIds, filters)
+            val previous = repository.copyVisualConfigToMedia(mediaIds, draft.framing, draft.filters)
             emitActionFeedback(
                 message = app.resources.getQuantityString(
-                    R.plurals.feedback_effects_copied,
+                    R.plurals.feedback_settings_copied,
                     mediaIds.size,
                     mediaIds.size,
                 ),
-                onUndo = { viewModelScope.launch { repository.restoreFilterOverrides(previous) } },
+                onUndo = { viewModelScope.launch { repository.restoreCustomizations(previous) } },
             )
         }
     }

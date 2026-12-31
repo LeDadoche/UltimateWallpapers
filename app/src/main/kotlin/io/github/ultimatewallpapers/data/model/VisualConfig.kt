@@ -81,8 +81,12 @@ data class FramingConfig(
     val constrainToBounds: Boolean = false,
     /** Off by default: static wallpaper across all home screen pages. */
     val parallaxEnabled: Boolean = false,
-    val backdropMode: BackdropMode = BackdropMode.SOLID_COLOR,
-    /** Pure OLED black (#FF000000) by default. */
+    /**
+     * Only applies where nothing was ever saved: settings are always stored with all their fields, so a solid
+     * color chosen earlier (or saved while it was the default) stays.
+     */
+    val backdropMode: BackdropMode = BackdropMode.AMBIENT_BLUR,
+    /** Used with [BackdropMode.SOLID_COLOR]. Pure OLED black (#FF000000) by default. */
     val backdropColorArgb: Long = 0xFF000000L,
     val ambientBlurStrength: Float = 0.55f,
     /** Optional per-video trim start in milliseconds (0 = from beginning). */
@@ -104,7 +108,11 @@ data class FramingConfig(
     /** Mirrors the photo itself (before rotation). */
     val flipHorizontal: Boolean = false,
     val flipVertical: Boolean = false,
-)
+) {
+    /** These settings on another media: the start and end of a video only make sense for that video. */
+    fun withTrimmingOf(own: FramingConfig): FramingConfig =
+        copy(videoStartMs = own.videoStartMs, videoEndMs = own.videoEndMs)
+}
 
 @Serializable
 data class FilterConfig(

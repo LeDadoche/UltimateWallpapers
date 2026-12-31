@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.ultimatewallpapers.ui.framing
 
+import android.net.Uri
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -16,7 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -36,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,15 +50,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ultimatewallpapers.R
 import io.github.ultimatewallpapers.data.db.MediaItemEntity
 import java.text.NumberFormat
 
-/** Reuses the effects (never the framing) of a photo: taken from another one, or given to several. */
+/**
+ * Reuses all the settings of a photo: taken from another one, or given to several.
+ * Opens on the folder of the current photo; the whole album stays one tap away.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CopyEffectsSheet(
+internal fun CopySettingsSheet(
     media: List<MediaItemEntity>,
     currentMediaId: Long,
     previousMediaId: Long?,
@@ -62,18 +70,33 @@ internal fun CopyEffectsSheet(
     onCopyFrom: (MediaItemEntity) -> Unit,
     onCopyTo: (Set<Long>) -> Unit,
 ) {
-    val currentIndex = remember(currentMediaId) { media.indexOfFirst { it.id == currentMediaId } }
-    // The photo edited just before, or else the one before it in the album
-    val suggestedId = remember(currentMediaId) {
-        media.firstOrNull { it.id == previousMediaId && it.id != currentMediaId }?.id
-            ?: media.getOrNull(currentIndex - 1)?.id
+    val folder = remember(currentMediaId) {
+        media.firstOrNull { it.id == currentMediaId }?.let { MediaFolder.of(it.documentUri) }
+    }
+    // Numbered by their place in the album, whatever is shown
+    val album = remember(media) { media.withIndex().toList() }
+    val folderMedia = remember(album, folder) {
+        album.filter { folder != null && MediaFolder.of(it.value.documentUri).key == folder.key }
+    }
+    // Pointless when the album is a single folder, or when the photo is alone in its own
+    val canChooseFolder = folderMedia.size in 2 until album.size
+    var isFolderOnly by remember { mutableStateOf(true) }
+    val shown = if (canChooseFolder && isFolderOnly) folderMedia else album
+    // The photo edited just before, or else the one before it
+    val suggestedId = remember(shown, currentMediaId) {
+        shown.firstOrNull { it.value.id == previousMediaId && it.value.id != currentMediaId }?.value?.id
+            ?: shown.getOrNull(shown.indexOfFirst { it.value.id == currentMediaId } - 1)?.value?.id
     }
     var isGiving by remember { mutableStateOf(false) }
-    var sourceId by remember { mutableStateOf(suggestedId) }
+    var pickedSourceId by remember { mutableStateOf<Long?>(null) }
+    // Never take the settings of a photo that is not in sight
+    val sourceId = pickedSourceId?.takeIf { id -> shown.any { it.value.id == id } } ?: suggestedId
     var receiverIds by remember { mutableStateOf(emptySet<Long>()) }
-    val gridState = rememberLazyGridState(
-        initialFirstVisibleItemIndex = media.indexOfFirst { it.id == suggestedId }.coerceAtLeast(0),
-    )
+    val gridState = key(shown === folderMedia) {
+        rememberLazyGridState(
+            initialFirstVisibleItemIndex = shown.indexOfFirst { it.value.id == suggestedId }.coerceAtLeast(0),
+        )
+    }
     val numbers = remember { NumberFormat.getIntegerInstance() }
 
     ModalBottomSheet(
@@ -89,7 +112,7 @@ internal fun CopyEffectsSheet(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = stringResource(R.string.copy_effects_title),
+                    text = stringResource(R.string.copy_settings_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
@@ -97,7 +120,7 @@ internal fun CopyEffectsSheet(
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
             }
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                listOf(R.string.copy_effects_from, R.string.copy_effects_to).forEachIndexed { index, labelRes ->
+                listOf(R.string.copy_settings_from, R.string.copy_settings_to).forEachIndexed { index, labelRes ->
                     SegmentedButton(
                         selected = isGiving == (index == 1),
                         onClick = { isGiving = index == 1 },
@@ -107,10 +130,35 @@ internal fun CopyEffectsSheet(
                 }
             }
             Text(
-                text = stringResource(if (isGiving) R.string.copy_effects_to_hint else R.string.copy_effects_from_hint),
+                text = stringResource(if (isGiving) R.string.copy_settings_to_hint else R.string.copy_settings_from_hint),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            if (canChooseFolder) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val folderName = folder?.encodedName?.let(Uri::decode)
+                    FilterChip(
+                        selected = isFolderOnly,
+                        onClick = { isFolderOnly = true },
+                        label = {
+                            Text(
+                                text = if (folderName != null) {
+                                    stringResource(R.string.copy_settings_folder, folderName)
+                                } else {
+                                    stringResource(R.string.copy_settings_same_folder)
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                    )
+                    FilterChip(
+                        selected = !isFolderOnly,
+                        onClick = { isFolderOnly = false },
+                        label = { Text(stringResource(R.string.copy_settings_whole_album), maxLines = 1) },
+                    )
+                }
+            }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
                 state = gridState,
@@ -118,7 +166,7 @@ internal fun CopyEffectsSheet(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                itemsIndexed(media, key = { _, item -> item.id }) { index, item ->
+                items(shown, key = { it.value.id }) { (index, item) ->
                     val isCurrent = item.id == currentMediaId
                     val isSelected = if (isGiving) item.id in receiverIds else item.id == sourceId
                     val shape = RoundedCornerShape(14.dp)
@@ -129,7 +177,7 @@ internal fun CopyEffectsSheet(
                                 if (isGiving) {
                                     receiverIds = if (isSelected) receiverIds - item.id else receiverIds + item.id
                                 } else {
-                                    sourceId = item.id
+                                    pickedSourceId = item.id
                                 }
                             }
                             .then(
@@ -146,7 +194,7 @@ internal fun CopyEffectsSheet(
                     ) {
                         Box(modifier = Modifier.aspectRatio(0.8f)) {
                             MediaThumbnailBox(media = item, modifier = Modifier.fillMaxSize())
-                            if (item.filterOverrideJson != null) {
+                            if (item.framingOverrideJson != null || item.filterOverrideJson != null) {
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
                                     color = MaterialTheme.colorScheme.secondaryContainer,
@@ -166,8 +214,8 @@ internal fun CopyEffectsSheet(
                         }
                         Text(
                             text = when (item.id) {
-                                currentMediaId -> stringResource(R.string.copy_effects_this_one)
-                                suggestedId -> stringResource(R.string.copy_effects_previous)
+                                currentMediaId -> stringResource(R.string.copy_settings_this_one)
+                                suggestedId -> stringResource(R.string.copy_settings_previous)
                                 else -> numbers.format(index + 1)
                             },
                             style = MaterialTheme.typography.labelMedium,
@@ -191,9 +239,9 @@ internal fun CopyEffectsSheet(
             ) {
                 Text(
                     if (isGiving) {
-                        pluralStringResource(R.plurals.copy_effects_apply_to, receiverIds.size, receiverIds.size)
+                        pluralStringResource(R.plurals.copy_settings_apply_to, receiverIds.size, receiverIds.size)
                     } else {
-                        stringResource(R.string.copy_effects_take)
+                        stringResource(R.string.copy_settings_take)
                     },
                 )
             }

@@ -424,14 +424,17 @@
     <string name="more_edit_current_wallpaper">Edit the wallpaper shown now</string>
     <string name="more_floating_preview">Floating preview</string>
     <string name="more_reset_all">Reset everything to zero</string>
-    <string name="copy_effects_title">Copy effects</string>
-    <string name="copy_effects_from">From another</string>
-    <string name="copy_effects_to">To others</string>
-    <string name="copy_effects_from_hint">Choose the photo to take the effects from. The framing does not change.</string>
-    <string name="copy_effects_to_hint">Choose the photos that will get the effects of this one. Their framing does not change.</string>
-    <string name="copy_effects_this_one">This one</string>
-    <string name="copy_effects_previous">Previous</string>
-    <string name="copy_effects_take">Use its effects</string>
+    <string name="copy_settings_title">Copy settings</string>
+    <string name="copy_settings_from">From another</string>
+    <string name="copy_settings_to">To others</string>
+    <string name="copy_settings_from_hint">Choose the photo to take the framing, crop and effects from.</string>
+    <string name="copy_settings_to_hint">Choose the photos that will get the framing, crop and effects of this one.</string>
+    <string name="copy_settings_this_one">This one</string>
+    <string name="copy_settings_previous">Previous</string>
+    <string name="copy_settings_take">Use its settings</string>
+    <string name="copy_settings_folder">Folder “%1$s”</string>
+    <string name="copy_settings_same_folder">Same folder</string>
+    <string name="copy_settings_whole_album">Whole album</string>
     <string name="settings_row_albums_desc">Folders, files, rename, delete</string>
     <string name="settings_row_video">Videos</string>
     <string name="settings_row_video_desc">Playback on the lock screen, end of video</string>
@@ -448,12 +451,12 @@
         <item quantity="one">%1$d video</item>
         <item quantity="other">%1$d videos</item>
     </plurals>
-    <plurals name="copy_effects_apply_to">
+    <plurals name="copy_settings_apply_to">
         <item quantity="one">Apply to %1$d photo</item>
         <item quantity="other">Apply to %1$d photos</item>
     </plurals>
-    <plurals name="feedback_effects_copied">
-        <item quantity="one">Effects copied to %1$d photo</item>
-        <item quantity="other">Effects copied to %1$d photos</item>
+    <plurals name="feedback_settings_copied">
+        <item quantity="one">Settings copied to %1$d photo</item>
+        <item quantity="other">Settings copied to %1$d photos</item>
     </plurals>
 </resources>

@@ -31,7 +31,7 @@ Place screenshots under `docs/screenshots/` and uncomment this block:
 - **Battery-conscious idle behavior:** Static photos only redraw on demand, keeping idle battery usage near zero.
 
 ### Visual Effects & Transitions
-- **Ambient backdrops:** Multi-pass Dual-Kawase blur or solid color backdrops.
+- **Ambient backdrops:** Multi-pass Dual-Kawase blur (default) or solid color backdrops.
 - **Image adjustments:** Isotropic edge fade and color filters.
 - **6 transition modes:** None (Cut), Crossfade, Fade to black, Zoom-fade, Slide, and Random.
 
@@ -40,7 +40,7 @@ Place screenshots under `docs/screenshots/` and uncomment this block:
 - **Fine positioning:** `±1%` X/Y offset steppers for precise framing.
 - **Video trimming:** Built-in trim controls for video wallpapers.
 - **Mirror & quarter turns:** Flip a photo horizontally or vertically, or rotate it by 90°.
-- **Copy effects:** Reuse the effects of another photo, or give them to several at once.
+- **Copy settings:** Reuse the framing, crop and effects of another photo, or give them to several at once.
 - **Undo / Redo history:** Revert or reapply edits without losing progress.
 - **Flexible viewing modes:** Floating preview and fullscreen editing modes.
 - **3-tier settings hierarchy:** `per-media > per-album > global` overrides so broad defaults and one-off tweaks coexist cleanly. Per-media edits follow the file across all albums.
