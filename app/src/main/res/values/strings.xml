@@ -19,7 +19,6 @@
     <string name="action_undo">Undo</string>
     <string name="action_redo">Redo</string>
     <string name="action_apply">Apply</string>
-    <string name="action_show">Show</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_delete">Delete</string>
     <string name="action_resume">Resume</string>
@@ -46,7 +45,6 @@
     <string name="nav_settings">Settings</string>
 
     <!-- Feedback & errors -->
-    <string name="snackbar_wallpaper_changed">The wallpaper has changed</string>
     <string name="snackbar_album_deleted">Album “%1$s” deleted</string>
     <string name="snackbar_folder_deleted">Folder “%1$s” removed</string>
     <string name="snackbar_file_deleted">File “%1$s” removed</string>
@@ -408,6 +406,8 @@
     <string name="editor_state_framed">Already set</string>
     <string name="editor_state_saving">Saving…</string>
     <string name="editor_state_saved">Saved automatically</string>
+    <string name="editor_go_to_wallpaper">Current wallpaper</string>
+    <string name="editor_return">Earlier photo</string>
     <string name="cd_editor_next_photo">Next photo</string>
     <string name="cd_editor_previous_photo">Previous photo</string>
     <string name="cd_editor_decrease">Decrease %1$s</string>

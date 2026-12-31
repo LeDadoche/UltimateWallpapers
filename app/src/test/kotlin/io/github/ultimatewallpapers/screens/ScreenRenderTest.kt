@@ -329,6 +329,7 @@ class ScreenRenderTest(private val variant: Variant) {
         framing: FramingConfig = FramingConfig(),
         filters: FilterConfig = FilterConfig(),
         albumMedia: List<MediaItemEntity> = photos.take(30),
+        canReturn: Boolean = false,
         onCopySettingsFrom: (MediaItemEntity) -> Unit = {},
         onCopySettingsTo: (Set<Long>) -> Unit = {},
     ) = show {
@@ -352,6 +353,8 @@ class ScreenRenderTest(private val variant: Variant) {
             onOnlyUnframedChanged = {},
             onSelectMediaToEdit = {},
             onSelectCurrentLiveMedia = {},
+            canReturnToLeftMedia = canReturn,
+            onReturnToLeftMedia = {},
             onUpdateDraftFraming = { updated, _ -> draft = draft.copy(framing = updated) },
             onUpdateDraftFilters = { updated, _ -> draft = draft.copy(filters = updated) },
             onUndoLastEdit = {},
@@ -491,15 +494,22 @@ class ScreenRenderTest(private val variant: Variant) {
     }
 
     @Test
+    fun editorAfterFollowingTheWallpaper() {
+        showEditor(canReturn = true)
+        compose.onNodeWithText(string(R.string.editor_return)).assertIsDisplayed()
+        check("editor_return")
+    }
+
+    @Test
     fun message() {
         show {
             val host = remember { SnackbarHostState() }
             LaunchedEffect(Unit) {
-                host.showSnackbar(string(R.string.snackbar_wallpaper_changed), string(R.string.action_show))
+                host.showSnackbar(string(R.string.snackbar_folder_deleted).format("Photos"), string(R.string.action_undo))
             }
             SnackbarHost(host) { AppSnackbar(it) }
         }
-        compose.onNodeWithText(string(R.string.action_show)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.action_undo)).assertIsDisplayed()
         check("message")
     }
 

@@ -4,27 +4,19 @@ package io.github.ultimatewallpapers.ui
 import io.github.ultimatewallpapers.data.db.MediaItemEntity
 import kotlin.math.abs
 
-/** What the editor does when the phone moves on to another wallpaper. */
-enum class WallpaperChangeReaction { NONE, FOLLOW, NOTIFY }
-
 /** Moving from one photo to the next in the editor. */
 object EditorNavigation {
     /** Effects alone do not make a photo "already set". Copying the settings of another photo does. */
     fun isFramed(media: MediaItemEntity): Boolean = media.framingOverrideJson != null
 
     /**
-     * An untouched photo makes way for the new wallpaper. One that was edited stays, and so does one
-     * from another album, which was opened on purpose.
+     * Whether the editor moves on to [wallpaper], now that the phone shows it. Edits are already saved by then,
+     * but a photo from another album was opened on purpose.
+     * @param isBusy edits are going on, or were a moment ago.
      */
-    fun reactionToWallpaperChange(
-        editing: MediaItemEntity?,
-        isEdited: Boolean,
-        wallpaper: MediaItemEntity?,
-    ): WallpaperChangeReaction = when {
-        editing == null || wallpaper == null || editing.id == wallpaper.id -> WallpaperChangeReaction.NONE
-        isEdited || editing.albumId != wallpaper.albumId -> WallpaperChangeReaction.NOTIFY
-        else -> WallpaperChangeReaction.FOLLOW
-    }
+    fun followsWallpaper(editing: MediaItemEntity?, isBusy: Boolean, wallpaper: MediaItemEntity?): Boolean =
+        editing != null && wallpaper != null && !isBusy &&
+            editing.id != wallpaper.id && editing.albumId == wallpaper.albumId
 
     /**
      * Place of [mediaId] in the queue, where a favorite comes several times: the one closest to [anchor].

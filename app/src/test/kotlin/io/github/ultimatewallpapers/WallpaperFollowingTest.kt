@@ -8,15 +8,21 @@ import androidx.test.core.app.ApplicationProvider
 import io.github.ultimatewallpapers.data.db.AlbumSourceEntity
 import io.github.ultimatewallpapers.data.db.MediaItemEntity
 import io.github.ultimatewallpapers.data.model.FilterConfig
+import io.github.ultimatewallpapers.data.model.FramingConfig
 import io.github.ultimatewallpapers.data.model.MediaType
 import io.github.ultimatewallpapers.data.model.SourceType
 import io.github.ultimatewallpapers.data.prefs.LastPlace
 import io.github.ultimatewallpapers.ui.AppScreen
 import io.github.ultimatewallpapers.ui.MainViewModel
+import java.time.Duration
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,7 +59,10 @@ class WallpaperFollowingTest {
     }
 
     @After
-    fun tearDown() = store.clear()
+    fun tearDown() {
+        collectors.forEach { it.cancel() }
+        store.clear()
+    }
 
     private fun waitUntil(what: String, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 10_000
@@ -76,69 +85,159 @@ class WallpaperFollowingTest {
         val viewModel = ViewModelProvider(store, factory)[MainViewModel::class.java]
         waitUntil("the start") { viewModel.startScreens.value != null && viewModel.editingMedia.value != null }
         settle()
-        viewModel.onWallpaperSeen(wallpaper, isEditorOpen = false)
+        viewModel.onWallpaperSeen(wallpaper, isEditorOpen = false, isComingBack = true)
         return viewModel
     }
 
-    private fun MainViewModel.changeWallpaper(id: Long) {
+    private fun MainViewModel.changeWallpaper(id: Long, isComingBack: Boolean = true) {
         app.commandBus.updateStatus { it.copy(currentMediaId = id) }
-        onWallpaperSeen(id, isEditorOpen = true)
+        onWallpaperSeen(id, isEditorOpen = true, isComingBack = isComingBack)
         settle()
+    }
+
+    private val edits = FilterConfig(brightness = 0.3f)
+
+    private fun MainViewModel.edit(secondsAgo: Long) {
+        updateDraftFilters(edits)
+        settle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(secondsAgo))
+        settle()
+    }
+
+    private fun MainViewModel.assertShows(id: Long, canReturn: Boolean) {
+        assertEquals(id, editingMedia.value?.id)
+        assertEquals(canReturn, canReturnToLeftMedia.value)
     }
 
     @Test
     fun anUntouchedPhotoFollowsTheWallpaperEvenWhenPickedByHand() {
         val viewModel = startApp(photos[0])
-        viewModel.changeWallpaper(photos[1])
-        assertEquals(photos[1], viewModel.editingMedia.value?.id)
+        viewModel.changeWallpaper(photos[1], isComingBack = false)
+        viewModel.assertShows(photos[1], canReturn = false)
 
         viewModel.selectMediaForEditing(viewModel.editingMedia.value!!.copy(id = photos[0]))
         settle()
-        assertEquals(photos[0], viewModel.editingMedia.value?.id)
+        viewModel.assertShows(photos[0], canReturn = false)
         viewModel.changeWallpaper(photos[2])
-        assertEquals(photos[2], viewModel.editingMedia.value?.id)
-        assertNull(viewModel.editProtectedNoticeToken.value)
+        viewModel.assertShows(photos[2], canReturn = false)
     }
 
     @Test
-    fun anEditedPhotoStaysUntilEverythingIsUndone() {
+    fun comingBackLeavesAFinishedPhotoAndOneTapRestoresItWithItsHistory() {
         val viewModel = startApp(photos[0])
-        viewModel.updateDraftFilters(FilterConfig(brightness = 0.3f))
-        viewModel.flushDraft()
-        settle()
+        viewModel.edit(secondsAgo = 6)
         viewModel.changeWallpaper(photos[1])
-        assertEquals(photos[0], viewModel.editingMedia.value?.id)
-        assertNotNull(viewModel.editProtectedNoticeToken.value)
-
-        viewModel.undoLastDraftEdit()
+        viewModel.assertShows(photos[1], canReturn = true)
+        // Still the way back to the edited photo after an untouched one
         viewModel.changeWallpaper(photos[2])
-        assertEquals(photos[2], viewModel.editingMedia.value?.id)
+        viewModel.assertShows(photos[2], canReturn = true)
+
+        viewModel.returnToLeftMedia()
+        settle()
+        viewModel.assertShows(photos[0], canReturn = false)
+        assertEquals(edits, viewModel.draftVisualConfig.value.filters)
+        viewModel.undoLastDraftEdit()
+        assertEquals(FilterConfig(), viewModel.draftVisualConfig.value.filters)
+        settle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        settle()
+        assertNull(runBlocking { app.repository.getMediaById(photos[0]) }?.filterOverrideJson)
+    }
+
+    @Test
+    fun neverLeavesAPhotoBeingEdited() {
+        val viewModel = startApp(photos[0])
+        viewModel.edit(secondsAgo = 1)
+        viewModel.changeWallpaper(photos[1])
+        viewModel.assertShows(photos[0], canReturn = false)
+
+        // The wallpaper changed from a tile, with the app still in front
+        viewModel.edit(secondsAgo = 60)
+        viewModel.changeWallpaper(photos[2], isComingBack = false)
+        viewModel.assertShows(photos[0], canReturn = false)
+
+        viewModel.jumpToCurrentWallpaper()
+        settle()
+        viewModel.assertShows(photos[2], canReturn = true)
     }
 
     @Test
     fun aPhotoEditedWhileTheWallpaperLoadsStays() {
         val viewModel = startApp(photos[0])
-        viewModel.selectCurrentLiveMediaForEditing(onlyIfUntouched = true)
         app.commandBus.updateStatus { it.copy(currentMediaId = photos[1]) }
-        viewModel.updateDraftFilters(FilterConfig(brightness = 0.3f))
+        viewModel.onWallpaperSeen(photos[1], isEditorOpen = true, isComingBack = true)
+        viewModel.updateDraftFilters(edits)
         settle()
         assertEquals(photos[0], viewModel.editingMedia.value?.id)
-        assertEquals(0.3f, viewModel.draftVisualConfig.value.filters.brightness)
+        assertEquals(edits, viewModel.draftVisualConfig.value.filters)
+    }
+
+    private fun startOnAFramedPhoto(): MainViewModel {
+        runBlocking { app.repository.saveMediaVisualOverride(photos[0], FramingConfig(zoom = 1.5f), FilterConfig()) }
+        return startApp(photos[0]).also { viewModel ->
+            val collector = CoroutineScope(Dispatchers.Main).launch { viewModel.editorQueue.collect {} }
+            waitUntil("the queue") { viewModel.editorQueue.value.size == 3 }
+            collectors += collector
+        }
+    }
+
+    private val collectors = mutableListOf<Job>()
+
+    @Test
+    fun turningTheFilterOffLeadsBackToThePhoto() {
+        val viewModel = startOnAFramedPhoto()
+        viewModel.edit(secondsAgo = 1)
+        viewModel.setEditorOnlyUnframed(true)
+        settle()
+        assertNotEquals(photos[0], viewModel.editingMedia.value?.id)
+        assertEquals(true, viewModel.canReturnToLeftMedia.value)
+        viewModel.goToNeighborMedia(forward = true)
+        settle()
+
+        viewModel.setEditorOnlyUnframed(false)
+        settle()
+        viewModel.assertShows(photos[0], canReturn = false)
+        assertEquals(edits, viewModel.draftVisualConfig.value.filters)
+        assertEquals(1, viewModel.undoCount.value)
     }
 
     @Test
-    fun reopensTheEditorOnTheEditedPhoto() {
+    fun returningFromTheFilterTurnsItOff() {
+        val viewModel = startOnAFramedPhoto()
+        viewModel.setEditorOnlyUnframed(true)
+        settle()
+        viewModel.returnToLeftMedia()
+        settle()
+        viewModel.assertShows(photos[0], canReturn = false)
+        assertEquals(false, viewModel.editorOnlyUnframed.value)
+    }
+
+    @Test
+    fun turningTheFilterOffAfterAnEditStaysOnTheEditedPhoto() {
+        val viewModel = startOnAFramedPhoto()
+        viewModel.setEditorOnlyUnframed(true)
+        settle()
+        val edited = viewModel.editingMedia.value!!.id
+        viewModel.edit(secondsAgo = 1)
+        viewModel.setEditorOnlyUnframed(false)
+        settle()
+        assertEquals(edited, viewModel.editingMedia.value?.id)
+    }
+
+    @Test
+    fun reopensTheEditorOnTheWallpaperWithTheWayBackToTheEditedPhoto() {
         val before = startApp(photos[0])
         before.onScreensChanged(editor)
-        before.updateDraftFilters(FilterConfig(brightness = 0.3f))
-        before.flushDraft()
-        settle()
+        before.edit(secondsAgo = 1)
         store.clear()
 
         val after = startApp(photos[1])
         assertEquals(listOf(AppScreen.HOME, AppScreen.EDITOR), after.startScreens.value)
-        assertEquals(photos[0], after.editingMedia.value?.id)
-        assertEquals(0.3f, after.draftVisualConfig.value.filters.brightness)
+        after.assertShows(photos[1], canReturn = true)
+        after.returnToLeftMedia()
+        settle()
+        after.assertShows(photos[0], canReturn = false)
+        assertEquals(edits, after.draftVisualConfig.value.filters)
     }
 
     @Test

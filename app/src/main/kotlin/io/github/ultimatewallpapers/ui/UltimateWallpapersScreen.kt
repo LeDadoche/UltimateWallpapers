@@ -160,7 +160,7 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
     val isSyncing by viewModel.isSyncing.collectAsStateWithLifecycle()
     val lastSyncSummary by viewModel.lastSyncSummary.collectAsStateWithLifecycle()
     val undoDeletePrompt by viewModel.undoDeletePrompt.collectAsStateWithLifecycle()
-    val editProtectedNoticeToken by viewModel.editProtectedNoticeToken.collectAsStateWithLifecycle()
+    val canReturnToLeftMedia by viewModel.canReturnToLeftMedia.collectAsStateWithLifecycle()
     val actionFeedback by viewModel.actionFeedback.collectAsStateWithLifecycle()
     val persistedReadUris by viewModel.persistedReadUris.collectAsStateWithLifecycle()
     val pendingOverridesCount by viewModel.selectedAlbumPendingOverridesCount.collectAsStateWithLifecycle()
@@ -188,14 +188,12 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
 
     val snackbarHostState = remember { SnackbarHostState() }
     val actionUndoLabel = stringResource(R.string.action_undo)
-    val editProtectedMessage = stringResource(R.string.snackbar_wallpaper_changed)
-    val actionShowLabel = stringResource(R.string.action_show)
 
     // Floating ~5s Undo Snackbar strictly for deletions (auto-dismissed by ViewModel at 5s)
     LaunchedEffect(undoDeletePrompt?.token, actionUndoLabel) {
         val prompt = undoDeletePrompt
         if (prompt == null) {
-            if (editProtectedNoticeToken == null && actionFeedback == null) {
+            if (actionFeedback == null) {
                 snackbarHostState.currentSnackbarData?.dismiss()
             }
             return@LaunchedEffect
@@ -216,38 +214,10 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
         }
     }
 
-    // Floating ~5s notice when the wallpaper changed while an edited photo is open
-    LaunchedEffect(editProtectedNoticeToken, editProtectedMessage, actionShowLabel) {
-        val token = editProtectedNoticeToken
-        if (token == null) {
-            if (undoDeletePrompt == null && actionFeedback == null) {
-                snackbarHostState.currentSnackbarData?.dismiss()
-            }
-            return@LaunchedEffect
-        }
-        if (undoDeletePrompt != null) {
-            return@LaunchedEffect
-        }
-        snackbarHostState.currentSnackbarData?.dismiss()
-        val result = snackbarHostState.showSnackbar(
-            message = editProtectedMessage,
-            actionLabel = actionShowLabel,
-            duration = SnackbarDuration.Indefinite,
-        )
-        when (result) {
-            SnackbarResult.ActionPerformed -> viewModel.selectCurrentLiveMediaForEditing()
-            SnackbarResult.Dismissed -> {
-                if (viewModel.editProtectedNoticeToken.value == token) {
-                    viewModel.dismissEditProtectedNotice()
-                }
-            }
-        }
-    }
-
-    // Confirmation Snackbar for save/apply/reset actions (never masks delete-undo or edit-protected notices)
+    // Confirmation Snackbar for save/apply/reset actions (never masks the undo of a deletion)
     LaunchedEffect(actionFeedback?.token) {
         val feedback = actionFeedback ?: return@LaunchedEffect
-        if (undoDeletePrompt != null || editProtectedNoticeToken != null) {
+        if (undoDeletePrompt != null) {
             return@LaunchedEffect
         }
         snackbarHostState.currentSnackbarData?.dismiss()
@@ -287,8 +257,14 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
     // Also runs again when the app comes back to the front, where the wallpaper has often changed meanwhile
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var isComingBack = true
             viewModel.runtimeStatus.map { it.currentMediaId }.distinctUntilChanged().collect { mediaId ->
-                viewModel.onWallpaperSeen(mediaId, isEditorOpen = latestScreen == AppScreen.EDITOR)
+                viewModel.onWallpaperSeen(
+                    mediaId = mediaId,
+                    isEditorOpen = latestScreen == AppScreen.EDITOR,
+                    isComingBack = isComingBack,
+                )
+                isComingBack = false
             }
         }
     }
@@ -504,7 +480,9 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
                         onGoToNeighbor = { viewModel.goToNeighborMedia(it) },
                         onOnlyUnframedChanged = { viewModel.setEditorOnlyUnframed(it) },
                         onSelectMediaToEdit = { viewModel.selectMediaForEditing(it) },
-                        onSelectCurrentLiveMedia = { viewModel.selectCurrentLiveMediaForEditing() },
+                        onSelectCurrentLiveMedia = { viewModel.jumpToCurrentWallpaper() },
+                        canReturnToLeftMedia = canReturnToLeftMedia,
+                        onReturnToLeftMedia = { viewModel.returnToLeftMedia() },
                         onUpdateDraftFraming = { framing, isContinuous ->
                             viewModel.updateDraftFraming(framing, isContinuous)
                         },

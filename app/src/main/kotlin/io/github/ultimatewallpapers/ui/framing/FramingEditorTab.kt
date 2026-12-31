@@ -3,6 +3,7 @@ package io.github.ultimatewallpapers.ui.framing
 
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -60,6 +61,7 @@ import androidx.compose.material.icons.filled.DragIndicator
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Flip
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -71,6 +73,7 @@ import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Wallpaper
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -227,6 +230,8 @@ fun FramingEditorTab(
     onOnlyUnframedChanged: (Boolean) -> Unit,
     onSelectMediaToEdit: (MediaItemEntity) -> Unit,
     onSelectCurrentLiveMedia: () -> Unit,
+    canReturnToLeftMedia: Boolean,
+    onReturnToLeftMedia: () -> Unit,
     onUpdateDraftFraming: (FramingConfig, Boolean) -> Unit,
     onUpdateDraftFilters: (FilterConfig, Boolean) -> Unit,
     onUndoLastEdit: () -> Unit,
@@ -484,6 +489,13 @@ fun FramingEditorTab(
     val hasNeighbor = remember(queue, currentIndex, onlyUnframed) {
         EditorNavigation.neighborInQueue(queue, currentIndex, forward = true, onlyUnframed) != null
     }
+    val jumpButton: @Composable () -> Unit = {
+        when {
+            canReturnToLeftMedia -> JumpButton(R.string.editor_return, Icons.Default.History, onReturnToLeftMedia)
+            editingMedia != null && liveMediaId != null && editingMedia.id != liveMediaId ->
+                JumpButton(R.string.editor_go_to_wallpaper, Icons.Default.Wallpaper, onSelectCurrentLiveMedia)
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -553,14 +565,23 @@ fun FramingEditorTab(
                     }
                     NeighborButton(forward = true, isVisible = hasNeighbor, onClick = { onGoToNeighbor(true) })
                 }
-                SaveStateLabel(
-                    media = editingMedia,
-                    isSaving = isSaving,
-                    hasEdits = undoCount > 0,
+                // Always the same height, so that the preview does not move when the button comes and goes
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 6.dp),
-                )
+                        .height(44.dp)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                ) {
+                    SaveStateLabel(
+                        media = editingMedia,
+                        isSaving = isSaving,
+                        hasEdits = undoCount > 0,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    jumpButton()
+                }
             } else {
                 Row(
                     modifier = Modifier
@@ -569,12 +590,15 @@ fun FramingEditorTab(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     NeighborButton(false, hasNeighbor, height = 48.dp, onClick = { onGoToNeighbor(false) })
-                    SaveStateLabel(
-                        media = editingMedia,
-                        isSaving = isSaving,
-                        hasEdits = undoCount > 0,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        SaveStateLabel(media = editingMedia, isSaving = isSaving, hasEdits = undoCount > 0)
+                        jumpButton()
+                    }
                     NeighborButton(true, hasNeighbor, height = 48.dp, onClick = { onGoToNeighbor(true) })
                 }
             }
@@ -1108,6 +1132,20 @@ private fun SaveStateLabel(
         textAlign = TextAlign.Center,
         modifier = modifier,
     )
+}
+
+/** Leads to the current wallpaper, or back from it. */
+@Composable
+private fun JumpButton(@StringRes labelRes: Int, icon: ImageVector, onClick: () -> Unit) {
+    FilledTonalButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 12.dp),
+        modifier = Modifier.height(34.dp),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(stringResource(labelRes), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    }
 }
 
 @Composable
