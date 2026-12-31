@@ -112,6 +112,9 @@
     <string name="albums_add_files">Files</string>
     <string name="albums_refresh_button">Refresh folders now</string>
     <string name="albums_pending_overrides">%1$d imported customization(s) pending · grant access to the folders below to reapply them automatically.</string>
+    <string name="albums_favorite_frequency_title">Favorite frequency</string>
+    <string name="albums_favorite_frequency_desc">In this album, favorites can appear multiple times per cycle without ever appearing back-to-back.</string>
+    <string name="albums_favorite_weight_chip">×%1$d</string>
     <string name="albums_sources_header">Linked folders and files (%1$d)</string>
     <string name="albums_sources_hint">Tap a folder to browse its media · Press and hold a file to preview</string>
     <string name="albums_sources_empty">No sources added yet. Add one or more folders (or individual files) using the Android file picker.</string>
@@ -151,9 +154,6 @@
     <string name="settings_lockscreen_rotation_on_lock">On each lock</string>
     <string name="settings_reshuffle_on_restart_title">Shuffle queue on startup</string>
     <string name="settings_reshuffle_on_restart_desc">Reshuffles upcoming wallpapers each time the app opens and after a phone restart. When off, the order stays put and new media slip into the queue.</string>
-    <string name="settings_favorite_frequency_title">Favorite frequency</string>
-    <string name="settings_favorite_frequency_desc">Favorites can appear multiple times per cycle without ever appearing back-to-back.</string>
-    <string name="settings_favorite_weight_chip">×%1$d</string>
 
     <string name="settings_gestures_title">Home screen gestures</string>
     <string name="settings_gesture_single_tap_title">Single tap (video): pause / resume</string>

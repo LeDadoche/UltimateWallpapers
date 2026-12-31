@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -97,8 +98,11 @@ import io.github.ultimatewallpapers.R
 import io.github.ultimatewallpapers.data.db.AlbumSourceEntity
 import io.github.ultimatewallpapers.data.db.AlbumSummary
 import io.github.ultimatewallpapers.data.db.MediaItemEntity
+import io.github.ultimatewallpapers.data.model.MAX_FAVORITE_WEIGHT
+import io.github.ultimatewallpapers.data.model.MIN_FAVORITE_WEIGHT
 import io.github.ultimatewallpapers.data.model.MediaType
 import io.github.ultimatewallpapers.data.model.SourceType
+import io.github.ultimatewallpapers.data.model.resolveFavoriteWeight
 import io.github.ultimatewallpapers.ui.framing.FramingEditorTab
 import io.github.ultimatewallpapers.ui.framing.LivePeekOverlay
 import io.github.ultimatewallpapers.ui.framing.MediaPickerBottomSheet
@@ -539,6 +543,7 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
                             albums = albums,
                             selectedAlbum = selectedAlbum,
                             lockScreenAlbumId = settings.lockScreenAlbumId,
+                            defaultFavoriteWeight = settings.favoriteWeight,
                             sources = sources,
                             persistedReadUris = persistedReadUris,
                             pendingOverridesCount = pendingOverridesCount,
@@ -549,6 +554,7 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
                             onSelectAlbum = { viewModel.selectAlbum(it) },
                             onActivateAlbum = { viewModel.activateAlbum(it) },
                             onLockScreenAlbumSelected = { viewModel.setLockScreenAlbumId(it) },
+                            onFavoriteWeightSelected = { albumId, weight -> viewModel.setFavoriteWeight(albumId, weight) },
                             onOpenCreateAlbum = { showCreateAlbumDialog = true },
                             onOpenRenameAlbum = { showRenameAlbumDialog = true },
                             onOpenDeleteAlbum = { showDeleteAlbumDialog = true },
@@ -643,7 +649,6 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
                         onThemeModeSelected = { viewModel.setThemeMode(it) },
                         onUseDynamicColorChanged = { viewModel.setUseDynamicColor(it) },
                         onColorPaletteSelected = { viewModel.setColorPalette(it) },
-                        onFavoriteWeightSelected = { viewModel.setFavoriteWeight(it) },
                         onLongVideoBehaviorSelected = { viewModel.setLongVideoBehavior(it) },
                         onPlayVideoOnLockScreenChanged = { viewModel.setPlayVideoOnLockScreen(it) },
                         onReshuffleOnServiceRestartChanged = { viewModel.setReshuffleOnServiceRestart(it) },
@@ -811,6 +816,7 @@ private fun AlbumsTab(
     albums: List<AlbumSummary>,
     selectedAlbum: AlbumSummary?,
     lockScreenAlbumId: Long?,
+    defaultFavoriteWeight: Int,
     sources: List<AlbumSourceEntity>,
     persistedReadUris: Set<String>,
     pendingOverridesCount: Int,
@@ -821,6 +827,7 @@ private fun AlbumsTab(
     onSelectAlbum: (Long) -> Unit,
     onActivateAlbum: (Long) -> Unit,
     onLockScreenAlbumSelected: (Long?) -> Unit,
+    onFavoriteWeightSelected: (Long, Int) -> Unit,
     onOpenCreateAlbum: () -> Unit,
     onOpenRenameAlbum: () -> Unit,
     onOpenDeleteAlbum: () -> Unit,
@@ -1061,6 +1068,13 @@ private fun AlbumsTab(
                         }
                     }
                 }
+            }
+
+            item {
+                FavoriteFrequencyCard(
+                    weight = resolveFavoriteWeight(selectedAlbum.favoriteWeight, defaultFavoriteWeight),
+                    onWeightSelected = { onFavoriteWeightSelected(selectedAlbum.id, it) },
+                )
             }
 
             item {
@@ -1465,6 +1479,46 @@ private fun launchLiveWallpaperPicker(context: Context) {
     }.onFailure {
         runCatching {
             context.startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun FavoriteFrequencyCard(weight: Int, onWeightSelected: (Int) -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.albums_favorite_frequency_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(R.string.albums_favorite_frequency_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                (MIN_FAVORITE_WEIGHT..MAX_FAVORITE_WEIGHT).forEach { option ->
+                    FilterChip(
+                        selected = option == weight,
+                        onClick = { onWeightSelected(option) },
+                        label = { Text(stringResource(R.string.albums_favorite_weight_chip, option)) },
+                    )
+                }
+            }
         }
     }
 }
