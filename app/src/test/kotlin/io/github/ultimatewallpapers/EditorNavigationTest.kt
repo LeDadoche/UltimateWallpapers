@@ -3,15 +3,14 @@ package io.github.ultimatewallpapers
 
 import io.github.ultimatewallpapers.data.db.MediaItemEntity
 import io.github.ultimatewallpapers.data.model.MediaType
+import io.github.ultimatewallpapers.ui.EditorNavigation.followsWallpaper
 import io.github.ultimatewallpapers.ui.EditorNavigation.neighborInQueue
 import io.github.ultimatewallpapers.ui.EditorNavigation.neighborIndex
 import io.github.ultimatewallpapers.ui.EditorNavigation.occurrenceNear
-import io.github.ultimatewallpapers.ui.EditorNavigation.reactionToWallpaperChange
-import io.github.ultimatewallpapers.ui.WallpaperChangeReaction.FOLLOW
-import io.github.ultimatewallpapers.ui.WallpaperChangeReaction.NONE
-import io.github.ultimatewallpapers.ui.WallpaperChangeReaction.NOTIFY
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class EditorNavigationTest {
@@ -75,12 +74,12 @@ class EditorNavigationTest {
     }
 
     @Test
-    fun onlyAnUntouchedPhotoMakesWayForTheNewWallpaper() {
+    fun followsTheWallpaperWithinTheSameAlbumUnlessBusy() {
         val (editing, wallpaper) = queueOf(7, 3)
-        assertEquals(FOLLOW, reactionToWallpaperChange(editing, isEdited = false, wallpaper))
-        assertEquals(NOTIFY, reactionToWallpaperChange(editing, isEdited = true, wallpaper))
-        assertEquals(NOTIFY, reactionToWallpaperChange(editing.copy(albumId = 2L), isEdited = false, wallpaper))
-        assertEquals(NONE, reactionToWallpaperChange(editing, isEdited = true, editing))
-        assertEquals(NONE, reactionToWallpaperChange(null, isEdited = false, wallpaper))
+        assertTrue(followsWallpaper(editing, isBusy = false, wallpaper))
+        assertFalse(followsWallpaper(editing, isBusy = true, wallpaper))
+        assertFalse(followsWallpaper(editing.copy(albumId = 2L), isBusy = false, wallpaper))
+        assertFalse(followsWallpaper(editing, isBusy = false, editing))
+        assertFalse(followsWallpaper(null, isBusy = false, wallpaper))
     }
 }
