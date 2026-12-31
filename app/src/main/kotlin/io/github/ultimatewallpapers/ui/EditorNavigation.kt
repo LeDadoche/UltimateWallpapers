@@ -6,7 +6,7 @@ import kotlin.math.abs
 
 /** Moving from one photo to the next in the editor. */
 object EditorNavigation {
-    /** Effects alone, such as those copied from another photo, do not make a photo "already set". */
+    /** Effects alone do not make a photo "already set". Copying the settings of another photo does. */
     fun isFramed(media: MediaItemEntity): Boolean = media.framingOverrideJson != null
 
     /**
