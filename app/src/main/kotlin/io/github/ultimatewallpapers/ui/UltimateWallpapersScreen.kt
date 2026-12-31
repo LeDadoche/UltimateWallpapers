@@ -94,6 +94,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import io.github.ultimatewallpapers.R
 import io.github.ultimatewallpapers.data.db.AlbumSourceEntity
 import io.github.ultimatewallpapers.data.db.AlbumSummary
@@ -111,6 +112,8 @@ import io.github.ultimatewallpapers.wallpaper.UltimateWallpaperService
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 private val BACKUP_OPEN_MIMES = arrayOf(
     "application/json",
@@ -129,20 +132,6 @@ private val SUPPORTED_PICKER_MIMES = arrayOf(
     "video/x-matroska",
     "video/webm",
 )
-
-private enum class AppScreen {
-    HOME,
-    CHOOSE_HOME,
-    CHOOSE_LOCK,
-    EDITOR,
-    ALBUMS,
-    SETTINGS,
-    SETTINGS_VIDEO,
-    SETTINGS_GESTURES,
-    SETTINGS_APPEARANCE,
-    SETTINGS_BACKUP,
-    SETTINGS_ADVANCED,
-}
 
 @Composable
 fun UltimateWallpapersScreen(viewModel: MainViewModel) {
@@ -179,9 +168,16 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
     val backupFeedback by viewModel.backupFeedback.collectAsStateWithLifecycle()
     val isBackupBusy by viewModel.isBackupBusy.collectAsStateWithLifecycle()
 
-    // Names of the screens opened one over the other, the first one being the home of the app
-    var screenStack by rememberSaveable { mutableStateOf(listOf(AppScreen.HOME.name)) }
-    val screen = AppScreen.valueOf(screenStack.last())
+    // Names of the screens opened one over the other, the first one being the home of the app.
+    // Empty while the place where the user left the app is being read.
+    var screenStack by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val screen = screenStack.lastOrNull()?.let { AppScreen.valueOf(it) }
+    val startScreens by viewModel.startScreens.collectAsStateWithLifecycle()
+    LaunchedEffect(startScreens) {
+        val screens = startScreens
+        if (screenStack.isEmpty() && screens != null) screenStack = screens.map { it.name }
+    }
+    LaunchedEffect(screenStack) { viewModel.onScreensChanged(screenStack) }
     var showCreateAlbumDialog by remember { mutableStateOf(false) }
     var showRenameAlbumDialog by remember { mutableStateOf(false) }
     var showDeleteAlbumDialog by remember { mutableStateOf(false) }
@@ -192,8 +188,8 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
 
     val snackbarHostState = remember { SnackbarHostState() }
     val actionUndoLabel = stringResource(R.string.action_undo)
-    val editProtectedMessage = stringResource(R.string.snackbar_edit_protected_message)
-    val actionRefreshLabel = stringResource(R.string.action_refresh)
+    val editProtectedMessage = stringResource(R.string.snackbar_wallpaper_changed)
+    val actionShowLabel = stringResource(R.string.action_show)
 
     // Floating ~5s Undo Snackbar strictly for deletions (auto-dismissed by ViewModel at 5s)
     LaunchedEffect(undoDeletePrompt?.token, actionUndoLabel) {
@@ -220,8 +216,8 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
         }
     }
 
-    // Floating ~5s notice when wallpaper changed in background while user was editing
-    LaunchedEffect(editProtectedNoticeToken, editProtectedMessage, actionRefreshLabel) {
+    // Floating ~5s notice when the wallpaper changed while an edited photo is open
+    LaunchedEffect(editProtectedNoticeToken, editProtectedMessage, actionShowLabel) {
         val token = editProtectedNoticeToken
         if (token == null) {
             if (undoDeletePrompt == null && actionFeedback == null) {
@@ -235,7 +231,7 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
         snackbarHostState.currentSnackbarData?.dismiss()
         val result = snackbarHostState.showSnackbar(
             message = editProtectedMessage,
-            actionLabel = actionRefreshLabel,
+            actionLabel = actionShowLabel,
             duration = SnackbarDuration.Indefinite,
         )
         when (result) {
@@ -285,31 +281,24 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
 
     BackHandler(enabled = screenStack.size > 1) { goBack() }
 
-    // When returning to the app from background while already in the editor,
-    // automatically refresh to the current live wallpaper if it changed while away.
     val lifecycleOwner = LocalLifecycleOwner.current
     val latestScreen by rememberUpdatedState(screen)
-    var liveMediaIdAtPause by remember { mutableStateOf<Long?>(null) }
+
+    // Also runs again when the app comes back to the front, where the wallpaper has often changed meanwhile
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            viewModel.runtimeStatus.map { it.currentMediaId }.distinctUntilChanged().collect { mediaId ->
+                viewModel.onWallpaperSeen(mediaId, isEditorOpen = latestScreen == AppScreen.EDITOR)
+            }
+        }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_PAUSE -> {
-                    viewModel.flushDraft()
-                    liveMediaIdAtPause = viewModel.runtimeStatus.value.currentMediaId
-                }
+                Lifecycle.Event.ON_PAUSE -> viewModel.flushDraft()
 
                 Lifecycle.Event.ON_RESUME -> {
-                    val liveNow = viewModel.runtimeStatus.value.currentMediaId
-                    if (latestScreen == AppScreen.EDITOR && liveNow != null && liveNow != liveMediaIdAtPause) {
-                        val isProtectedEditing =
-                            viewModel.hasUnsavedDraftChanges.value || viewModel.isManuallyPickedMedia.value
-                        if (isProtectedEditing) {
-                            viewModel.notifyEditModeProtectedOnResume()
-                        } else {
-                            viewModel.selectCurrentLiveMediaForEditing()
-                        }
-                    }
                     viewModel.refreshPersistedReadUris()
                     viewModel.refreshQueueSnapshot()
                     viewModel.refreshScreenPreviews()
@@ -435,6 +424,8 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
                 }
 
                 when (screen) {
+                    null -> Unit
+
                     AppScreen.HOME -> HomeScreen(
                         homeAlbum = albums.firstOrNull { it.isActive },
                         lockAlbum = lockScreenAlbum,
@@ -689,7 +680,7 @@ fun UltimateWallpapersScreen(viewModel: MainViewModel) {
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
             },
-        )
+        ) { AppSnackbar(it) }
 
         albumTabPeekMedia?.let { peek ->
             LivePeekOverlay(media = peek)

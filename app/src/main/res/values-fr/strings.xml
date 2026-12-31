@@ -19,7 +19,7 @@
     <string name="action_undo">Annuler</string>
     <string name="action_redo">Rétablir</string>
     <string name="action_apply">Appliquer</string>
-    <string name="action_refresh">Actualiser</string>
+    <string name="action_show">Afficher</string>
     <string name="action_cancel">Annuler</string>
     <string name="action_delete">Supprimer</string>
     <string name="action_resume">Reprendre</string>
@@ -46,7 +46,7 @@
     <string name="nav_settings">Réglages</string>
 
     <!-- Feedback & errors -->
-    <string name="snackbar_edit_protected_message">Mode édition : aperçu figé</string>
+    <string name="snackbar_wallpaper_changed">Le fond d\'écran a changé</string>
     <string name="snackbar_album_deleted">Album « %1$s » supprimé</string>
     <string name="snackbar_folder_deleted">Dossier « %1$s » retiré</string>
     <string name="snackbar_file_deleted">Fichier « %1$s » retiré</string>
