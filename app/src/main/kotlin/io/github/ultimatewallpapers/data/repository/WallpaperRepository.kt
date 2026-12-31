@@ -37,6 +37,7 @@ import io.github.ultimatewallpapers.data.model.MIN_FAVORITE_WEIGHT
 import io.github.ultimatewallpapers.data.model.MediaType
 import io.github.ultimatewallpapers.data.model.SourceType
 import io.github.ultimatewallpapers.data.model.SyncResult
+import io.github.ultimatewallpapers.data.model.resolveFavoriteWeight
 import io.github.ultimatewallpapers.data.prefs.LockScreenPlaybackCursor
 import io.github.ultimatewallpapers.data.prefs.SettingsRepository
 import io.github.ultimatewallpapers.data.saf.SafFolderScanner
@@ -478,6 +479,7 @@ class WallpaperRepository(
                         isActive = false,
                         framingOverrideJson = backup.album.framingOverrideJson,
                         filterOverrideJson = backup.album.filterOverrideJson,
+                        favoriteWeight = backup.album.favoriteWeight,
                         lastSyncedAt = 0L,
                     )
                 )
@@ -652,7 +654,7 @@ class WallpaperRepository(
 
     suspend fun buildFullBackupDocument(): BackupDocument = withContext(Dispatchers.IO) {
         val currentSettings = settingsFlow.first()
-        val allAlbums = albumDao.getAllAlbums().map { buildBackupAlbum(it, currentSettings.lockScreenAlbumId) }
+        val allAlbums = albumDao.getAllAlbums().map { buildBackupAlbum(it, currentSettings) }
         BackupDocument(
             format = BackupDocument.BACKUP_FORMAT_ID,
             schemaVersion = BackupDocument.CURRENT_SCHEMA_VERSION,
@@ -674,11 +676,11 @@ class WallpaperRepository(
             exportedAtEpochMs = System.currentTimeMillis(),
             kind = BackupKind.ALBUM,
             settings = null,
-            albums = listOf(buildBackupAlbum(album, currentSettings.lockScreenAlbumId)),
+            albums = listOf(buildBackupAlbum(album, currentSettings)),
         )
     }
 
-    private suspend fun buildBackupAlbum(album: AlbumEntity, lockScreenAlbumId: Long?): BackupAlbum {
+    private suspend fun buildBackupAlbum(album: AlbumEntity, settings: AppSettings): BackupAlbum {
         val sources = sourceDao.getSources(album.id).map { src ->
             BackupAlbumSource(
                 uri = src.uri,
@@ -736,13 +738,14 @@ class WallpaperRepository(
         return BackupAlbum(
             name = album.name,
             isActive = album.isActive,
-            isLockScreenAlbum = album.id == lockScreenAlbumId,
+            isLockScreenAlbum = album.id == settings.lockScreenAlbumId,
             framingOverride = album.framingOverrideJson?.let {
                 runCatching { json.decodeFromString<FramingConfig>(it) }.getOrNull()
             },
             filterOverride = album.filterOverrideJson?.let {
                 runCatching { json.decodeFromString<FilterConfig>(it) }.getOrNull()
             },
+            favoriteWeight = resolveFavoriteWeight(album.favoriteWeight, settings.favoriteWeight),
             sources = sources,
             mediaOverrides = overridesByUri.values.toList(),
         )
@@ -807,6 +810,7 @@ class WallpaperRepository(
             for (backupAlbum in document.albums) {
                 val framingJson = backupAlbum.framingOverride?.let { json.encodeToString(it) }
                 val filterJson = backupAlbum.filterOverride?.let { json.encodeToString(it) }
+                val favoriteWeight = document.favoriteWeightOf(backupAlbum)
 
                 val albumId: Long = when (mode) {
                     BackupImportMode.MERGE -> {
@@ -814,6 +818,7 @@ class WallpaperRepository(
                         if (existing != null) {
                             if (framingJson != null) albumDao.updateFramingOverride(existing.id, framingJson)
                             if (filterJson != null) albumDao.updateFilterOverride(existing.id, filterJson)
+                            if (favoriteWeight != null) updateFavoriteWeight(existing.id, favoriteWeight)
                             existing.id
                         } else {
                             albumDao.insertAlbum(
@@ -822,6 +827,7 @@ class WallpaperRepository(
                                     isActive = false,
                                     framingOverrideJson = framingJson,
                                     filterOverrideJson = filterJson,
+                                    favoriteWeight = favoriteWeight,
                                 )
                             )
                         }
@@ -837,6 +843,7 @@ class WallpaperRepository(
                                 isActive = false,
                                 framingOverrideJson = framingJson,
                                 filterOverrideJson = filterJson,
+                                favoriteWeight = favoriteWeight,
                             )
                         )
                     }
@@ -848,6 +855,7 @@ class WallpaperRepository(
                                 isActive = false,
                                 framingOverrideJson = framingJson,
                                 filterOverrideJson = filterJson,
+                                favoriteWeight = favoriteWeight,
                             )
                         )
                     }
@@ -1064,7 +1072,6 @@ class WallpaperRepository(
         ).toHashSet()
 
         val insertedIds = ArrayList<Long>(toInsert.size)
-        val favoriteWeight = settingsFlow.first().favoriteWeight
         var appliedPendingOverrides = 0
         var mediaIdBeforeSync: Long? = null
         // Hold the playback lock so a rotation happening mid-sync cannot be overwritten by a stale queue
@@ -1111,7 +1118,7 @@ class WallpaperRepository(
                 reconcileQueueAfterSyncLocked(
                     albumId = albumId,
                     insertedIds = insertedIds,
-                    favoriteWeight = favoriteWeight,
+                    favoriteWeight = favoriteWeightOf(albumId, settingsFlow.first()),
                     rebalanceFavorites = appliedPendingOverrides > 0,
                 )
                 albumDao.updateLastSyncedAt(albumId, System.currentTimeMillis())
@@ -1333,25 +1340,16 @@ class WallpaperRepository(
         }
     }
 
-    /**
-     * Persists [weight] in [SettingsRepository] and rebalances favorite occurrences in the
-     * unplayed tail of the active album (and dedicated lock screen album if configured).
-     */
-    suspend fun updateFavoriteWeight(weight: Int) = withContext(Dispatchers.IO) {
-        val clamped = weight.coerceIn(MIN_FAVORITE_WEIGHT, MAX_FAVORITE_WEIGHT)
-        settingsRepository.setFavoriteWeight(clamped)
+    /** Saves how often favorites come back in this album and adjusts the media it has yet to show. */
+    suspend fun updateFavoriteWeight(albumId: Long, weight: Int) = withContext(Dispatchers.IO) {
         playbackMutex.withLock {
-            val currentSettings = settingsFlow.first().copy(favoriteWeight = clamped)
-            val activeAlbumId = albumDao.getActiveAlbum()?.id
-            if (activeAlbumId != null) {
-                rebalanceFavoritesInUpcomingTailLocked(activeAlbumId, currentSettings)
-            }
-            val lockAlbumId = currentSettings.lockScreenAlbumId
-            if (lockAlbumId != null && lockAlbumId != activeAlbumId) {
-                rebalanceFavoritesInUpcomingTailLocked(lockAlbumId, currentSettings)
-            }
+            albumDao.updateFavoriteWeight(albumId, weight.coerceIn(MIN_FAVORITE_WEIGHT, MAX_FAVORITE_WEIGHT))
+            rebalanceFavoritesInUpcomingTailLocked(albumId, settingsFlow.first())
         }
     }
+
+    private suspend fun favoriteWeightOf(albumId: Long, settings: AppSettings): Int =
+        resolveFavoriteWeight(albumDao.getAlbumById(albumId)?.favoriteWeight, settings.favoriteWeight)
 
     private suspend fun rebalanceFavoritesInUpcomingTailLocked(
         albumId: Long,
@@ -1367,7 +1365,7 @@ class WallpaperRepository(
         val hasFavorites = allIds.any { it in favoriteIds }
         val hasNonFavorites = hasFavorites && allIds.any { it !in favoriteIds }
         val effectiveWeight = if (hasFavorites && hasNonFavorites) {
-            settings.favoriteWeight.coerceIn(MIN_FAVORITE_WEIGHT, MAX_FAVORITE_WEIGHT)
+            favoriteWeightOf(albumId, settings)
         } else {
             1
         }
@@ -1477,12 +1475,11 @@ class WallpaperRepository(
         recentMediaIds: List<Long> = emptyList(),
     ): List<Long> {
         val favoriteIds = mediaDao.getFavoriteIdsForAlbum(albumId).toSet()
-        val favoriteWeight = settingsFlow.first().favoriteWeight
         return ShuffleQueuePlanner.buildNonRepeatingCycle(
             allIds = allIds,
             recentMediaIds = recentMediaIds,
             favoriteIds = favoriteIds,
-            favoriteWeight = favoriteWeight,
+            favoriteWeight = favoriteWeightOf(albumId, settingsFlow.first()),
         )
     }
 

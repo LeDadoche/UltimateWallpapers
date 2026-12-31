@@ -65,8 +65,6 @@ import io.github.ultimatewallpapers.data.model.AppColorPalette
 import io.github.ultimatewallpapers.data.model.AppSettings
 import io.github.ultimatewallpapers.data.model.AppThemeMode
 import io.github.ultimatewallpapers.data.model.LongVideoBehavior
-import io.github.ultimatewallpapers.data.model.MAX_FAVORITE_WEIGHT
-import io.github.ultimatewallpapers.data.model.MIN_FAVORITE_WEIGHT
 import io.github.ultimatewallpapers.data.model.TransitionMode
 import io.github.ultimatewallpapers.ui.framing.TransitionsControlsSection
 import io.github.ultimatewallpapers.ui.theme.previewColorsFor
@@ -179,7 +177,6 @@ internal fun SettingsPageScreen(
     onThemeModeSelected: (AppThemeMode) -> Unit,
     onUseDynamicColorChanged: (Boolean) -> Unit,
     onColorPaletteSelected: (AppColorPalette) -> Unit,
-    onFavoriteWeightSelected: (Int) -> Unit,
     onLongVideoBehaviorSelected: (LongVideoBehavior) -> Unit,
     onPlayVideoOnLockScreenChanged: (Boolean) -> Unit,
     onReshuffleOnServiceRestartChanged: (Boolean) -> Unit,
@@ -626,44 +623,6 @@ internal fun SettingsPageScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(stringResource(R.string.action_view_queue))
-                    }
-                }
-
-                item {
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        ),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_favorite_frequency_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_favorite_frequency_desc),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                (MIN_FAVORITE_WEIGHT..MAX_FAVORITE_WEIGHT).forEach { weight ->
-                                    FilterChip(
-                                        selected = settings.favoriteWeight == weight,
-                                        onClick = { onFavoriteWeightSelected(weight) },
-                                        label = { Text(stringResource(R.string.settings_favorite_weight_chip, weight)) },
-                                    )
-                                }
-                            }
-                        }
                     }
                 }
 

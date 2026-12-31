@@ -48,7 +48,7 @@ Place screenshots under `docs/screenshots/` and uncomment this block:
 ### Albums & Daily Controls
 - **Dynamic albums:** Folder-backed albums that update by themselves when files are added or deleted, with folder re-authorization support.
 - **Safe sync:** If an SD card or network share is temporarily unreachable, its media, favorites, and framing are kept.
-- **Favorites:** Favorite media come back more often in each shuffle cycle (adjustable weight).
+- **Favorites:** Favorite media come back more often in each shuffle cycle (weight adjustable per album).
 - **Non-repeating shuffle queue:** Cycles through the album without repeating items, with hold-to-peek preview.
 - **Rotation timer:** Unit selector and slider ranging from 15 seconds to 24 hours.
 - **Dedicated lock screen album:** Optionally show a different album on the lock screen, with its own rotation mode.
