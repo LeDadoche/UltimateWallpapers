@@ -1,19 +1,28 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 12+ backup rules (https://developer.android.com/guide/topics/data/autobackup).
+    A missing or empty section means "copy everything", so both modes are spelled out.
 -->
 <data-extraction-rules>
+    <!-- Cloud backup: nothing leaves the device. Each domain has to be excluded on its own. -->
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
     </cloud-backup>
+
     <!--
-    <device-transfer>
-        <include .../>
-        <exclude .../>
-    </device-transfer>
+        Direct transfer to a new device, started by the user: albums and settings follow.
+        SAF permissions do not, so each source has to be authorized again in the app.
     -->
+    <device-transfer>
+        <include domain="file" path="." />
+        <include domain="database" path="." />
+    </device-transfer>
 </data-extraction-rules>
