@@ -18,6 +18,7 @@ interface AlbumDao {
             a.name AS name,
             a.isActive AS isActive,
             a.lastSyncedAt AS lastSyncedAt,
+            a.favoriteWeight AS favoriteWeight,
             (SELECT COUNT(*) FROM media_items m WHERE m.albumId = a.id AND m.mediaType = 'PHOTO') AS photoCount,
             (SELECT COUNT(*) FROM media_items m WHERE m.albumId = a.id AND m.mediaType = 'VIDEO') AS videoCount,
             (SELECT COUNT(*) FROM album_sources s WHERE s.albumId = a.id) AS sourceCount
@@ -62,6 +63,9 @@ interface AlbumDao {
 
     @Query("UPDATE albums SET filterOverrideJson = :json WHERE id = :albumId")
     suspend fun updateFilterOverride(albumId: Long, json: String?)
+
+    @Query("UPDATE albums SET favoriteWeight = :weight WHERE id = :albumId")
+    suspend fun updateFavoriteWeight(albumId: Long, weight: Int)
 
     @Query("DELETE FROM albums WHERE id = :albumId")
     suspend fun deleteAlbum(albumId: Long)

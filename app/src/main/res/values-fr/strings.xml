@@ -111,6 +111,9 @@
     <string name="albums_add_files">Fichiers</string>
     <string name="albums_refresh_button">Rafraîchir les dossiers maintenant</string>
     <string name="albums_pending_overrides">%1$d personnalisation(s) importée(s) en attente · autoriser à nouveau les dossiers ci-dessous pour les réappliquer automatiquement.</string>
+    <string name="albums_favorite_frequency_title">Fréquence des favoris</string>
+    <string name="albums_favorite_frequency_desc">Dans cet album, les favoris peuvent apparaître plusieurs fois par cycle, sans jamais se suivre directement.</string>
+    <string name="albums_favorite_weight_chip">×%1$d</string>
     <string name="albums_sources_header">Dossiers et fichiers liés (%1$d)</string>
     <string name="albums_sources_hint">Appuyer sur un dossier pour parcourir ses médias · Maintenir un fichier pour l\'aperçu</string>
     <string name="albums_sources_empty">Aucune source ajoutée. Ajouter un ou plusieurs dossiers (ou des fichiers individuels) via le sélecteur de fichiers Android.</string>
@@ -150,9 +153,6 @@
     <string name="settings_lockscreen_rotation_on_lock">À chaque verrouillage</string>
     <string name="settings_reshuffle_on_restart_title">Mélanger la suite au démarrage</string>
     <string name="settings_reshuffle_on_restart_desc">Remélange les fonds d\'écran à venir à chaque ouverture de l\'appli et après un redémarrage du téléphone. Désactivé, l\'ordre ne bouge pas et les nouveaux médias se glissent dans la file.</string>
-    <string name="settings_favorite_frequency_title">Fréquence des favoris</string>
-    <string name="settings_favorite_frequency_desc">Les favoris peuvent apparaître plusieurs fois par cycle, sans jamais se suivre directement.</string>
-    <string name="settings_favorite_weight_chip">×%1$d</string>
 
     <string name="settings_gestures_title">Gestes sur l\'écran d\'accueil</string>
     <string name="settings_gesture_single_tap_title">Simple appui (vidéo) : pause / reprise</string>

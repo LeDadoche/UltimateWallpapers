@@ -268,12 +268,6 @@ class SettingsRepository(context: Context) {
         dataStore.edit { it[Keys.COLOR_PALETTE] = palette.name }
     }
 
-    suspend fun setFavoriteWeight(weight: Int) {
-        dataStore.edit {
-            it[Keys.FAVORITE_WEIGHT] = weight.coerceIn(MIN_FAVORITE_WEIGHT, MAX_FAVORITE_WEIGHT)
-        }
-    }
-
     suspend fun replaceAllSettings(settings: AppSettings) {
         dataStore.edit { prefs ->
             prefs[Keys.TIMER_INTERVAL_SECONDS] = settings.timerIntervalSeconds.coerceIn(

@@ -135,6 +135,10 @@ const val MIN_FAVORITE_WEIGHT = 2
 const val MAX_FAVORITE_WEIGHT = 5
 const val DEFAULT_FAVORITE_WEIGHT = 3
 
+/** How many times a favorite appears per cycle of an album that may not have its own choice yet. */
+fun resolveFavoriteWeight(albumWeight: Int?, defaultWeight: Int): Int =
+    (albumWeight ?: defaultWeight).coerceIn(MIN_FAVORITE_WEIGHT, MAX_FAVORITE_WEIGHT)
+
 data class AppSettings(
     val timerIntervalSeconds: Int = 60,
     val longVideoBehavior: LongVideoBehavior = LongVideoBehavior.LET_FINISH,
@@ -154,6 +158,7 @@ data class AppSettings(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val useDynamicColor: Boolean = false,
     val colorPalette: AppColorPalette = AppColorPalette.CYAN_NIGHT,
+    /** Used by albums without their own weight. Was the single app-wide choice up to 1.5.2. */
     val favoriteWeight: Int = DEFAULT_FAVORITE_WEIGHT,
 )
 

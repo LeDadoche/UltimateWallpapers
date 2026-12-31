@@ -19,6 +19,7 @@ import io.github.ultimatewallpapers.data.model.FitMode
 import io.github.ultimatewallpapers.data.model.FramingConfig
 import io.github.ultimatewallpapers.data.model.LockScreenRotationMode
 import io.github.ultimatewallpapers.data.model.LongVideoBehavior
+import io.github.ultimatewallpapers.data.model.MAX_FAVORITE_WEIGHT
 import io.github.ultimatewallpapers.data.model.MediaType
 import io.github.ultimatewallpapers.data.model.SourceType
 import io.github.ultimatewallpapers.data.model.TransitionMode
@@ -574,8 +575,8 @@ class BackupEngineTest {
 
         // 2. Legacy JSON without favoriteWeight / isFavorite decodes cleanly to defaults
         val legacyJson = encoded
-            .replace(Regex(""",\s*"favoriteWeight"\s*:\s*\d+"""), "")
-            .replace(Regex(""""favoriteWeight"\s*:\s*\d+\s*,\s*"""), "")
+            .replace(Regex(""",\s*"favoriteWeight"\s*:\s*(\d+|null)"""), "")
+            .replace(Regex(""""favoriteWeight"\s*:\s*(\d+|null)\s*,\s*"""), "")
             .replace(Regex(""",\s*"isFavorite"\s*:\s*(true|false)"""), "")
             .replace(Regex(""""isFavorite"\s*:\s*(true|false)\s*,\s*"""), "")
         assertTrue(!legacyJson.contains("favoriteWeight"))
@@ -586,5 +587,26 @@ class BackupEngineTest {
         assertEquals(DEFAULT_FAVORITE_WEIGHT, legacySettings.favoriteWeight)
         assertEquals(DEFAULT_FAVORITE_WEIGHT, legacySettings.toAppSettings().favoriteWeight)
         assertEquals(false, decodedLegacy.albums.first().mediaOverrides.first().isFavorite)
+    }
+
+    @Test
+    fun favoriteWeightIsReadPerAlbum() {
+        // A 1.5.2 backup only knows one weight for the whole app
+        val old = """
+            {"format": "ultimatewallpapers-backup", "schemaVersion": 1, "appVersion": "1.5.2",
+             "settings": {"favoriteWeight": 5}, "albums": [{"name": "A"}, {"name": "B"}]}
+        """
+        val oldDoc = BackupSerializer.decode(old).getOrThrow()
+        assertEquals(listOf(5, 5), oldDoc.albums.map { oldDoc.favoriteWeightOf(it) })
+
+        // An album exported alone by 1.5.2 has no weight at all
+        val alone = oldDoc.copy(settings = null)
+        assertEquals(null, alone.favoriteWeightOf(alone.albums.first()))
+
+        val doc = oldDoc.copy(
+            albums = listOf(BackupAlbum(name = "A", favoriteWeight = 2), BackupAlbum(name = "B", favoriteWeight = 99)),
+        )
+        val decoded = BackupSerializer.decode(BackupSerializer.encode(doc)).getOrThrow()
+        assertEquals(listOf(2, MAX_FAVORITE_WEIGHT), decoded.albums.map { decoded.favoriteWeightOf(it) })
     }
 }

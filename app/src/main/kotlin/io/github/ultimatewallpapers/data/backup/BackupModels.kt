@@ -37,6 +37,11 @@ data class BackupDocument(
     val settings: BackupSettings? = null,
     val albums: List<BackupAlbum> = emptyList(),
 ) {
+    /** Backups made up to 1.5.2 only hold one weight for the whole app. Null when the file has none. */
+    fun favoriteWeightOf(album: BackupAlbum): Int? =
+        (album.favoriteWeight ?: settings?.favoriteWeight)
+            ?.coerceIn(MIN_FAVORITE_WEIGHT, MAX_FAVORITE_WEIGHT)
+
     companion object {
         const val BACKUP_FORMAT_ID = "ultimatewallpapers-backup"
         const val CURRENT_SCHEMA_VERSION = 1
@@ -119,6 +124,7 @@ data class BackupAlbum(
     val isLockScreenAlbum: Boolean = false,
     val framingOverride: FramingConfig? = null,
     val filterOverride: FilterConfig? = null,
+    val favoriteWeight: Int? = null,
     val sources: List<BackupAlbumSource> = emptyList(),
     val mediaOverrides: List<BackupMediaOverride> = emptyList(),
 )

@@ -835,9 +835,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun setFavoriteWeight(weight: Int) {
+    fun setFavoriteWeight(albumId: Long, weight: Int) {
         viewModelScope.launch {
-            repository.updateFavoriteWeight(weight)
+            repository.updateFavoriteWeight(albumId, weight)
             refreshQueueSnapshot()
         }
     }

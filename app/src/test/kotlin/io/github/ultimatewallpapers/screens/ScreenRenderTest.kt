@@ -52,6 +52,7 @@ import io.github.ultimatewallpapers.data.model.FilterConfig
 import io.github.ultimatewallpapers.data.model.FramingConfig
 import io.github.ultimatewallpapers.data.model.MediaType
 import io.github.ultimatewallpapers.ui.AppSnackbar
+import io.github.ultimatewallpapers.ui.FavoriteFrequencyCard
 import io.github.ultimatewallpapers.ui.HomeScreen
 import io.github.ultimatewallpapers.ui.ScreenPreview
 import io.github.ultimatewallpapers.ui.SettingsHome
@@ -293,7 +294,6 @@ class ScreenRenderTest(private val variant: Variant) {
                 onThemeModeSelected = {},
                 onUseDynamicColorChanged = {},
                 onColorPaletteSelected = {},
-                onFavoriteWeightSelected = {},
                 onLongVideoBehaviorSelected = {},
                 onPlayVideoOnLockScreenChanged = {},
                 onReshuffleOnServiceRestartChanged = {},
@@ -317,6 +317,12 @@ class ScreenRenderTest(private val variant: Variant) {
     @Test fun settingsAppearance() = checkPage(SettingsPage.APPEARANCE)
     @Test fun settingsBackup() = checkPage(SettingsPage.BACKUP)
     @Test fun settingsAdvanced() = checkPage(SettingsPage.ADVANCED)
+
+    @Test
+    fun albumFavoriteFrequency() {
+        show { FavoriteFrequencyCard(weight = 3, onWeightSelected = {}) }
+        check("album_favorite_frequency")
+    }
 
     private fun showEditor(framing: FramingConfig = FramingConfig(), filters: FilterConfig = FilterConfig()) = show {
         var draft by remember { mutableStateOf(EffectiveVisualConfig(framing, filters)) }
