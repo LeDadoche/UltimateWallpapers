@@ -272,7 +272,7 @@ class WallpaperRepository(
     suspend fun unifyCustomizationsOnce(): Int = withContext(Dispatchers.IO) {
         if (settingsRepository.areCustomizationsUnified()) return@withContext 0
         val preview = SharedCustomizationPlanner.planUnification(mediaDao.getAll().map { it.toCustomizationRow() })
-        if (preview.conflictCount > 0 && !writeBackupToDownloads()) return@withContext 0
+        if (preview.conflictCount > 0 && !writeBackupToDownloads(PRE_UNIFICATION_BACKUP_NAME)) return@withContext 0
 
         if (preview.updates.isNotEmpty()) {
             db.withTransaction {
@@ -288,11 +288,49 @@ class WallpaperRepository(
         preview.conflictCount
     }
 
+    /**
+     * One-time switch of the plain black backdrops already stored (photos, albums, defaults) to the ambient
+     * blur. A full backup is first written to Downloads; without it nothing changes and the switch is retried at
+     * the next launch.
+     * @return number of files switched, 0 if there was nothing to report.
+     */
+    suspend fun blurBlackBackdropsOnce(): Int = withContext(Dispatchers.IO) {
+        if (settingsRepository.areBlackBackdropsBlurred()) return@withContext 0
+
+        fun blurredJson(framingJson: String?): String? = framingJson
+            ?.let { runCatching { json.decodeFromString<FramingConfig>(it) }.getOrNull() }
+            ?.let { BlackBackdropUpgrade.blurred(it) }
+            ?.let { json.encodeToString(it) }
+
+        val globalFraming = BlackBackdropUpgrade.blurred(settingsFlow.first().globalFraming)
+        val hasStoredBlack = globalFraming != null ||
+            albumDao.getAllAlbums().any { blurredJson(it.framingOverrideJson) != null } ||
+            mediaDao.getAllCustomized().any { blurredJson(it.framingOverrideJson) != null }
+        val switchedFiles = HashSet<String>()
+        if (hasStoredBlack) {
+            if (!writeBackupToDownloads(PRE_BLUR_BACKUP_NAME)) return@withContext 0
+            db.withTransaction {
+                for (album in albumDao.getAllAlbums()) {
+                    blurredJson(album.framingOverrideJson)?.let { albumDao.updateFramingOverride(album.id, it) }
+                }
+                for (media in mediaDao.getAllCustomized()) {
+                    val framingJson = blurredJson(media.framingOverrideJson) ?: continue
+                    mediaDao.updateFramingOverride(media.id, framingJson)
+                    switchedFiles.add(SharedCustomizationPlanner.keyOf(media.documentUri))
+                }
+            }
+            if (globalFraming != null) settingsRepository.updateGlobalFraming(globalFraming)
+            commandBus.send(WallpaperCommand.RefreshCurrentVisuals)
+        }
+        settingsRepository.markBlackBackdropsBlurred()
+        switchedFiles.size
+    }
+
     /** Apps may add their own files to Downloads without any permission (Android 10+). */
-    private suspend fun writeBackupToDownloads(): Boolean {
+    private suspend fun writeBackupToDownloads(fileName: String): Boolean {
         val resolver = appContext.contentResolver
         val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, PRE_UNIFICATION_BACKUP_NAME)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
             put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
         }
         val uri = runCatching {
@@ -1940,5 +1978,6 @@ class WallpaperRepository(
 
     private companion object {
         const val PRE_UNIFICATION_BACKUP_NAME = "UltimateWallpapers-avant-fusion.json"
+        const val PRE_BLUR_BACKUP_NAME = "UltimateWallpapers-before-blur.json"
     }
 }

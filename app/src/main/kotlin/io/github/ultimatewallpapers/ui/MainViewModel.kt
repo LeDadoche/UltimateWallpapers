@@ -266,6 +266,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     message = app.getString(R.string.customizations_unified_message, mergedCount),
                 )
             }
+            val blurredCount = repository.blurBlackBackdropsOnce()
+            if (blurredCount > 0) {
+                val message = app.getString(R.string.black_backdrops_blurred_message, blurredCount)
+                val pending = _backupFeedback.value
+                _backupFeedback.value = pending?.copy(message = pending.message + "\n\n" + message)
+                    ?: BackupFeedbackDialogState(
+                        title = app.getString(R.string.black_backdrops_blurred_title),
+                        message = message,
+                    )
+            }
             openLastEditedMedia(lastPlace.editedMediaId.takeIf { screens.last() == AppScreen.EDITOR })
             selectionJob?.join()
             _startScreens.value = screens

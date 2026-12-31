@@ -79,6 +79,7 @@ class SettingsRepository(context: Context) {
         val COLOR_PALETTE = stringPreferencesKey("color_palette")
         val FAVORITE_WEIGHT = intPreferencesKey("favorite_weight")
         val CUSTOMIZATIONS_UNIFIED = booleanPreferencesKey("customizations_unified")
+        val BLACK_BACKDROPS_BLURRED = booleanPreferencesKey("black_backdrops_blurred")
         val LAST_SCREENS = stringPreferencesKey("last_screens")
         val LAST_EDITED_MEDIA_ID = longPreferencesKey("last_edited_media_id")
         val LAST_ALBUM_ID = longPreferencesKey("last_album_id")
@@ -132,6 +133,13 @@ class SettingsRepository(context: Context) {
 
     suspend fun markCustomizationsUnified() {
         dataStore.edit { it[Keys.CUSTOMIZATIONS_UNIFIED] = true }
+    }
+
+    suspend fun areBlackBackdropsBlurred(): Boolean =
+        dataStore.data.first()[Keys.BLACK_BACKDROPS_BLURRED] ?: false
+
+    suspend fun markBlackBackdropsBlurred() {
+        dataStore.edit { it[Keys.BLACK_BACKDROPS_BLURRED] = true }
     }
 
     suspend fun getLastPlace(): LastPlace {

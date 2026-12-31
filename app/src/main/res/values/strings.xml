@@ -52,6 +52,8 @@
     <string name="snackbar_file_deleted">File “%1$s” removed</string>
     <string name="customizations_unified_title">Customizations merged</string>
     <string name="customizations_unified_message">%1$d media had different customizations depending on the album. The oldest one is now used everywhere.\n\nA backup of the previous state was saved to Downloads: UltimateWallpapers-avant-fusion.json</string>
+    <string name="black_backdrops_blurred_title">Blurred backdrops</string>
+    <string name="black_backdrops_blurred_message">%1$d media had a black backdrop. It is now the ambient blur, and their framing and effects are unchanged.\n\nA backup of the previous state was saved to Downloads: UltimateWallpapers-before-blur.json</string>
     <string name="feedback_applied_now">Applied to wallpaper now</string>
     <string name="feedback_media_override_removed">Media customization removed</string>
     <string name="feedback_applied_album">Applied to entire album</string>

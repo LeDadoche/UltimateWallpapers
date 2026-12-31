@@ -52,6 +52,8 @@
     <string name="snackbar_file_deleted">Fichier « %1$s » retiré</string>
     <string name="customizations_unified_title">Personnalisations réunies</string>
     <string name="customizations_unified_message">%1$d média(s) avaient des personnalisations différentes selon l\'album. La plus ancienne est maintenant utilisée partout.\n\nUne sauvegarde de l\'état précédent est dans Téléchargements : UltimateWallpapers-avant-fusion.json</string>
+    <string name="black_backdrops_blurred_title">Fonds passés au flou</string>
+    <string name="black_backdrops_blurred_message">%1$d média(s) avaient un fond noir. C\'est maintenant le flou ambiant, et leur cadrage et leurs effets n\'ont pas changé.\n\nUne sauvegarde de l\'état précédent est dans Téléchargements : UltimateWallpapers-before-blur.json</string>
     <string name="feedback_applied_now">Appliqué maintenant sur le fond d\'écran</string>
     <string name="feedback_media_override_removed">Personnalisation du média supprimée</string>
     <string name="feedback_applied_album">Appliqué à tout l\'album</string>
