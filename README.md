@@ -22,7 +22,8 @@ Place screenshots under `docs/screenshots/` and uncomment this block:
 ### Privacy & Local Storage
 - **100% local, zero network permissions:** `INTERNET`, `ACCESS_NETWORK_STATE`, `MANAGE_EXTERNAL_STORAGE`, and `WAKE_LOCK` are explicitly removed from the merged manifest (`tools:node="remove"` in [AndroidManifest.xml](app/src/main/AndroidManifest.xml)).
 - **SAF-only media access:** Folders and files are granted strictly through Android's system Storage Access Framework picker.
-- **No telemetry or cloud dependencies:** All data stays on-device; optional SMB/network shares can still be used indirectly if mounted through a third-party SAF document provider.
+- **No telemetry or cloud dependencies:** The app never sends data anywhere; optional SMB/network shares can still be used indirectly if mounted through a third-party SAF document provider.
+- **Excluded from Android cloud backup:** Albums, settings, and per-media edits are never uploaded to the Google account backup (see [data_extraction_rules.xml](app/src/main/res/xml/data_extraction_rules.xml)). A direct device-to-device transfer to a new phone still carries them over; folders and files must then be re-authorized, because SAF permissions do not follow.
 - **Local backup & restore:** Full JSON export and import covering both settings and albums.
 
 ### Rendering Engine
