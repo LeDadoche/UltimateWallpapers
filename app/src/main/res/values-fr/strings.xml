@@ -237,7 +237,7 @@
     <string name="backup_import_line_overrides_pending">• %1$d personnalisation(s) en attente seront réappliquées automatiquement dès que l\'accès aux dossiers sera autorisé.</string>
     <string name="backup_import_line_empty">Aucun élément sélectionné pour l\'import.</string>
 
-    <!-- Onglet Personnalisation / éditeur de cadrage -->
+    <!-- Customize tab / framing editor -->
     <string name="framing_no_media_short">Aucun média</string>
     <string name="framing_preview_size_s">S</string>
     <string name="framing_preview_size_m">M</string>
@@ -344,7 +344,7 @@
     <string name="dialog_apply_album_message">Ces réglages de cadrage, de fond et de filtres deviendront la base de l\'album « %1$s ».</string>
     <string name="dialog_apply_album_overwrite">Écraser aussi les réglages individuels déjà enregistrés sur les médias de cet album</string>
 
-    <!-- Navigateur et sélecteur de médias -->
+    <!-- Media browser & picker -->
     <string name="media_peek_video_label">Aperçu vidéo</string>
     <string name="media_peek_unavailable">Aperçu indisponible</string>
     <string name="media_peek_release_hint">Relâcher pour fermer l\'aperçu</string>
