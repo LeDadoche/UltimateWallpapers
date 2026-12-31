@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
@@ -73,6 +74,7 @@ import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -82,6 +84,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -122,7 +125,9 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -197,6 +202,10 @@ private enum class EditorTab(val labelRes: Int, val icon: ImageVector) {
 private val CONTROLS_HEIGHT = 286.dp
 private val MORE_CONTROLS_HEIGHT = 330.dp
 private val ROW_HEIGHT = 44.dp
+
+/** Wide enough for the names of the settings, also when Android enlarges the texts. */
+private val LABEL_WIDTH: Dp
+    @Composable get() = 80.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.4f)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -308,8 +317,11 @@ fun FramingEditorTab(
     var containerHeightPx by remember { mutableIntStateOf(1800) }
     var pipWidthPx by remember { mutableIntStateOf(260) }
     var pipHeightPx by remember { mutableIntStateOf(520) }
-    var pipOffsetX by remember { mutableFloatStateOf(-1f) }
-    var pipOffsetY by remember { mutableFloatStateOf(16f) }
+    // Until it is dragged, the window stays at the bottom right of the settings, clear of the header and the arrows
+    var isPipDragged by remember { mutableStateOf(false) }
+    var controlsBottomPx by remember { mutableIntStateOf(0) }
+    var pipOffsetX by remember { mutableFloatStateOf(0f) }
+    var pipOffsetY by remember { mutableFloatStateOf(0f) }
     val density = LocalDensity.current
 
     // Unsnapped continuous accumulators for active touch gestures so magnetic snap never traps
@@ -479,11 +491,6 @@ fun FramingEditorTab(
             .onSizeChanged { sz ->
                 containerWidthPx = sz.width.coerceAtLeast(1)
                 containerHeightPx = sz.height.coerceAtLeast(1)
-                if (pipOffsetX < 0f) {
-                    val marginPx = with(density) { 12.dp.toPx() }
-                    pipOffsetX = (containerWidthPx - pipWidthPx - marginPx).coerceAtLeast(marginPx)
-                    pipOffsetY = marginPx
-                }
             },
     ) {
         Column(
@@ -584,6 +591,7 @@ fun FramingEditorTab(
                             },
                         )
                         .fillMaxWidth()
+                        .onPlaced { controlsBottomPx = (it.positionInParent().y + it.size.height).roundToInt() }
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp),
                 ) {
@@ -694,8 +702,11 @@ fun FramingEditorTab(
         if (isFloatingPip && !isFullscreenPreview) {
             val maxX = (containerWidthPx - pipWidthPx).coerceAtLeast(0).toFloat()
             val maxY = (containerHeightPx - pipHeightPx).coerceAtLeast(0).toFloat()
-            val clampedX = pipOffsetX.coerceIn(0f, maxX)
-            val clampedY = pipOffsetY.coerceIn(0f, maxY)
+            val marginPx = with(density) { 12.dp.toPx() }
+            val clampedX = (if (isPipDragged) pipOffsetX else maxX - marginPx).coerceIn(0f, maxX)
+            val clampedY = (if (isPipDragged) pipOffsetY else (controlsBottomPx - pipHeightPx).toFloat())
+                .coerceIn(0f, maxY)
+            val latestPipPosition by rememberUpdatedState(Offset(clampedX, clampedY))
 
             Card(
                 modifier = Modifier
@@ -719,7 +730,13 @@ fun FramingEditorTab(
                     Row(
                         modifier = Modifier
                             .pointerInput(maxX, maxY) {
-                                detectDragGestures { change, dragAmount ->
+                                detectDragGestures(
+                                    onDragStart = {
+                                        pipOffsetX = latestPipPosition.x
+                                        pipOffsetY = latestPipPosition.y
+                                        isPipDragged = true
+                                    },
+                                ) { change, dragAmount ->
                                     change.consume()
                                     pipOffsetX = (pipOffsetX + dragAmount.x).coerceIn(0f, maxX)
                                     pipOffsetY = (pipOffsetY + dragAmount.y).coerceIn(0f, maxY)
@@ -823,6 +840,11 @@ fun FramingEditorTab(
                                             modifier = Modifier.size(16.dp),
                                         )
                                     },
+                                    // The background is black in every theme
+                                    colors = AssistChipDefaults.assistChipColors(
+                                        labelColor = Color.White,
+                                        leadingIconContentColor = Color.White,
+                                    ),
                                 )
                             }
                             FilterChip(
@@ -851,6 +873,10 @@ fun FramingEditorTab(
                                         modifier = Modifier.size(16.dp),
                                     )
                                 },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    labelColor = Color.White,
+                                    iconColor = Color.White,
+                                ),
                             )
                             FilledTonalButton(
                                 onClick = { isFullscreenPreview = false },
@@ -1171,7 +1197,7 @@ private fun AdjustmentRow(
             style = MaterialTheme.typography.bodyMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.width(80.dp),
+            modifier = Modifier.width(LABEL_WIDTH),
         )
         IconButton(
             onClick = { onStep(stepped(-1)) },
@@ -1492,7 +1518,7 @@ private fun <T> ChoiceRow(
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.width(80.dp),
+                modifier = Modifier.widthIn(min = 80.dp).padding(end = 4.dp),
             )
         }
         Row(
@@ -1696,7 +1722,8 @@ private fun MoreControls(
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 stringResource(R.string.framing_start_from_wallpaper),
-                maxLines = 1,
+                maxLines = 2,
+                textAlign = TextAlign.Center,
                 overflow = TextOverflow.Ellipsis,
             )
         }

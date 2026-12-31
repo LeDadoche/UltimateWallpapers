@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package io.github.ultimatewallpapers.ui
 
+import android.content.Context
 import android.text.format.DateFormat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -50,6 +51,7 @@ import io.github.ultimatewallpapers.data.db.MediaItemEntity
 import io.github.ultimatewallpapers.data.model.MediaType
 import io.github.ultimatewallpapers.ui.framing.LiveGlPreviewSurface
 import io.github.ultimatewallpapers.ui.framing.MediaThumbnailCache
+import java.text.SimpleDateFormat
 import java.util.Date
 import kotlinx.coroutines.delay
 
@@ -196,13 +198,21 @@ internal fun PhonePreview(
 @Composable
 private fun rememberClockText(): String {
     val context = LocalContext.current
-    val text by produceState(initialValue = DateFormat.getTimeFormat(context).format(Date())) {
+    val text by produceState(initialValue = clockText(context)) {
         while (true) {
             delay(5_000L)
-            value = DateFormat.getTimeFormat(context).format(Date())
+            value = clockText(context)
         }
     }
     return text
+}
+
+/** Like the lock screen of a phone, without AM or PM: "12:16 PM" would not fit in the small phone. */
+private fun clockText(context: Context): String {
+    val skeleton = if (DateFormat.is24HourFormat(context)) "Hm" else "hm"
+    val locale = context.resources.configuration.locales[0]
+    val pattern = DateFormat.getBestDateTimePattern(locale, skeleton).replace("a", "").trim()
+    return SimpleDateFormat(pattern, locale).format(Date())
 }
 
 @Composable

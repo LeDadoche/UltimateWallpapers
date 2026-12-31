@@ -187,7 +187,7 @@ internal fun WallpaperChoiceScreen(
         }
 
         LazyRow(
-            modifier = Modifier.padding(top = 10.dp, bottom = 16.dp),
+            modifier = Modifier.padding(top = 10.dp, bottom = 8.dp),
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -387,7 +387,7 @@ private fun AlbumTile(
         Text(
             text = name,
             style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 6.dp),
         )
@@ -395,9 +395,10 @@ private fun AlbumTile(
             text = count,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 4.dp),
+            // Room at the bottom, or the rounded corner of the tile would cut the first digit
+            modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp),
         )
     }
 }
