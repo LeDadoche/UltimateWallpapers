@@ -17,6 +17,8 @@ data class AlbumEntity(
     val framingOverrideJson: String? = null,
     val filterOverrideJson: String? = null,
     val lastSyncedAt: Long = 0L,
+    /** Null until chosen for this album: the app-wide default applies. */
+    val favoriteWeight: Int? = null,
 )
 
 @Entity(
@@ -193,6 +195,7 @@ data class AlbumSummary(
     val photoCount: Int,
     val videoCount: Int,
     val sourceCount: Int,
+    val favoriteWeight: Int? = null,
 ) {
     val totalMediaCount: Int get() = photoCount + videoCount
 }
